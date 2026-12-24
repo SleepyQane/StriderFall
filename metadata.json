@@ -1,0 +1,6 @@
+{
+  "name": "Striderfall",
+  "description": "A stylized 3D low-poly arena survival roguelike with 12 weapons, evolutions, bosses, three biomes, permanent upgrades, and endless replayability.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

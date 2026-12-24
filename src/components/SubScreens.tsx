@@ -1,0 +1,969 @@
+import { useState } from 'react';
+import {
+  Award,
+  BookOpen,
+  BarChart3,
+  Check,
+  HelpCircle,
+  Lock,
+  Play,
+  RotateCcw,
+  Settings as SettingsIcon,
+  ShoppingBag,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  ACHIEVEMENTS,
+  BOSS_LIST,
+  CHARACTER_LIST,
+  CHARACTERS,
+  DIFFICULTY_MULT,
+  ENEMY_LIST,
+  EVOLUTION_LIST,
+  getDailyChallengeInfo,
+  getPermUpgradeCost,
+  MAP_LIST,
+  MAPS,
+  MODE_INFO,
+  PERM_UPGRADES,
+  RUN_LENGTH_SECONDS,
+  WEAPON_LIST,
+  WEAPONS,
+} from '../game/data';
+import { isCrazyGamesAvailable } from '../game/crazygames';
+import {
+  CharacterId,
+  DifficultyId,
+  GameModeId,
+  GraphicsQuality,
+  MapId,
+  RunLengthId,
+  RunSummary,
+  SaveData,
+} from '../game/types';
+import { Coins, formatTime, WeaponIcon } from './GameIcons';
+import { WeaponArtwork } from './UpgradeArtwork';
+
+export type MenuPanel =
+  | null
+  | 'loadout'
+  | 'upgrades'
+  | 'achievements'
+  | 'bestiary'
+  | 'stats'
+  | 'howto'
+  | 'settings';
+
+export function PanelShell({
+  title,
+  coins,
+  onClose,
+  children,
+}: {
+  title: string;
+  coins?: number;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/62 p-4">
+      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/14 bg-[#10181d]/96 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
+          <h2 className="font-display text-2xl font-bold tracking-tight text-white">{title}</h2>
+          <div className="flex items-center gap-4">
+            {coins !== undefined && (
+              <div className="font-mono-num flex items-center gap-1.5 text-sm font-bold text-[#fbbf24]">
+                <Coins className="h-4 w-4" />
+                <span>{coins}</span>
+              </div>
+            )}
+            <button
+              onClick={onClose}
+              aria-label="Close panel"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/12 bg-white/5 text-white/80 transition hover:bg-white/12 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+        <div className="panel-scroll overflow-y-auto p-6">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function LoadoutPanel({
+  save,
+  onUpdate,
+  onClose,
+  onPlay,
+}: {
+  save: SaveData;
+  onUpdate: (next: SaveData) => void;
+  onClose: () => void;
+  onPlay: () => void;
+}) {
+  const daily = getDailyChallengeInfo();
+
+  const selectOrUnlockChar = (id: CharacterId) => {
+    const ch = CHARACTERS[id];
+    if (save.unlockedCharacters.includes(id)) {
+      onUpdate({ ...save, selectedCharacter: id });
+      return;
+    }
+    if (save.coins >= ch.unlockCost) {
+      onUpdate({
+        ...save,
+        coins: save.coins - ch.unlockCost,
+        unlockedCharacters: [...save.unlockedCharacters, id],
+        selectedCharacter: id,
+      });
+    }
+  };
+
+  return (
+    <PanelShell title="Characters, Arena & Mode" coins={save.coins} onClose={onClose}>
+      <div className="flex flex-col gap-6">
+        {/* Characters */}
+        <section>
+          <h3 className="mb-3 text-sm font-semibold text-white/85">Select Character</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {CHARACTER_LIST.map((ch) => {
+              const unlocked = save.unlockedCharacters.includes(ch.id);
+              const selected = save.selectedCharacter === ch.id;
+              const canAfford = save.coins >= ch.unlockCost;
+              return (
+                <button
+                  key={ch.id}
+                  onClick={() => selectOrUnlockChar(ch.id)}
+                  disabled={!unlocked && !canAfford}
+                  className={`flex flex-col justify-between rounded-xl border p-4 text-left transition ${
+                    selected
+                      ? 'border-[#fbbf24] bg-[#fbbf24]/12'
+                      : unlocked
+                      ? 'border-white/12 bg-white/[0.03] hover:border-white/28'
+                      : canAfford
+                      ? 'border-[#38bdf8]/45 bg-[#38bdf8]/8 hover:border-[#38bdf8]'
+                      : 'border-white/8 bg-white/[0.02] opacity-55'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-base font-bold text-white">{ch.name}</span>
+                      <span className="text-xs text-white/55">{ch.role}</span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-white/70">{ch.description}</p>
+                    <p className="mt-2 text-xs font-medium" style={{ color: ch.color }}>
+                      {ch.passiveLabel}
+                    </p>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs">
+                    <span className="flex items-center gap-1.5 text-white/80">
+                      <WeaponIcon id={ch.startingWeapon} className="h-3.5 w-3.5" />
+                      {WEAPONS[ch.startingWeapon].name}
+                    </span>
+                    {unlocked ? (
+                      selected ? (
+                        <span className="font-semibold text-[#fbbf24]">Selected</span>
+                      ) : (
+                        <span className="text-white/50">Choose</span>
+                      )
+                    ) : (
+                      <span className="font-mono-num flex items-center gap-1 font-semibold text-[#fbbf24]">
+                        <Lock className="h-3 w-3" /> {ch.unlockCost}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Maps */}
+        <section>
+          <h3 className="mb-3 text-sm font-semibold text-white/85">Select Biome</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {MAP_LIST.map((m) => {
+              const selected = save.selectedMap === m.id;
+              return (
+                <button
+                  key={m.id}
+                  onClick={() => onUpdate({ ...save, selectedMap: m.id as MapId })}
+                  className={`rounded-xl border p-4 text-left transition ${
+                    selected
+                      ? 'border-[#fbbf24] bg-[#fbbf24]/12'
+                      : 'border-white/12 bg-white/[0.03] hover:border-white/28'
+                  }`}
+                >
+                  <div className="font-display text-base font-bold" style={{ color: m.accent }}>
+                    {m.name}
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-white/70">{m.description}</p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Modes & Settings Row */}
+        <section className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div>
+            <h3 className="mb-3 text-sm font-semibold text-white/85">Game Mode</h3>
+            <div className="flex flex-col gap-2">
+              {(Object.keys(MODE_INFO) as GameModeId[]).map((modeId) => {
+                const info = MODE_INFO[modeId];
+                const active = save.selectedMode === modeId;
+                return (
+                  <button
+                    key={modeId}
+                    onClick={() => onUpdate({ ...save, selectedMode: modeId })}
+                    className={`rounded-xl border px-4 py-2.5 text-left transition ${
+                      active
+                        ? 'border-[#fbbf24] bg-[#fbbf24]/12'
+                        : 'border-white/10 bg-white/[0.03] hover:border-white/25'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold text-white">{info.name}</span>
+                      {modeId === 'daily' && (
+                        <span className="text-xs font-medium text-[#38bdf8]">{daily.title}</span>
+                      )}
+                    </div>
+                    <div className="text-xs text-white/60">
+                      {modeId === 'daily' ? daily.modifierLabel : info.description}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-5">
+            <div>
+              <h3 className="mb-3 text-sm font-semibold text-white/85">Difficulty</h3>
+              <div className="grid grid-cols-3 gap-2">
+                {(['normal', 'hard', 'nightmare'] as DifficultyId[]).map((d) => {
+                  const active = save.selectedDifficulty === d;
+                  return (
+                    <button
+                      key={d}
+                      onClick={() => onUpdate({ ...save, selectedDifficulty: d })}
+                      className={`rounded-lg border px-3 py-2.5 text-xs font-semibold transition ${
+                        active
+                          ? 'border-[#fbbf24] bg-[#fbbf24]/16 text-white'
+                          : 'border-white/12 bg-white/[0.03] text-white/70 hover:text-white'
+                      }`}
+                    >
+                      {DIFFICULTY_MULT[d].label}
+                      <div className="font-mono-num mt-0.5 text-[10px] text-white/55">
+                        {DIFFICULTY_MULT[d].coins}x coins
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {save.selectedMode === 'classic' && (
+              <div>
+                <h3 className="mb-3 text-sm font-semibold text-white/85">Run Length</h3>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['short', 'standard', 'long'] as RunLengthId[]).map((len) => {
+                    const active = save.selectedRunLength === len;
+                    return (
+                      <button
+                        key={len}
+                        onClick={() => onUpdate({ ...save, selectedRunLength: len })}
+                        className={`rounded-lg border px-3 py-2.5 text-xs font-semibold transition ${
+                          active
+                            ? 'border-[#fbbf24] bg-[#fbbf24]/16 text-white'
+                            : 'border-white/12 bg-white/[0.03] text-white/70 hover:text-white'
+                        }`}
+                      >
+                        {RUN_LENGTH_SECONDS[len].label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <button
+              onClick={onPlay}
+              className="mt-auto flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#fbbf24] text-sm font-bold text-[#14110a] transition hover:bg-[#fcd34d]"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span>Start Run</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    </PanelShell>
+  );
+}
+
+export function UpgradesPanel({
+  save,
+  onUpdate,
+  onClose,
+}: {
+  save: SaveData;
+  onUpdate: (next: SaveData) => void;
+  onClose: () => void;
+}) {
+  const buy = (id: string, cost: number, maxLv: number) => {
+    const cur = save.permUpgrades[id] || 0;
+    if (cur >= maxLv || save.coins < cost) return;
+    onUpdate({
+      ...save,
+      coins: save.coins - cost,
+      permUpgrades: { ...save.permUpgrades, [id]: cur + 1 },
+    });
+  };
+
+  return (
+    <PanelShell title="Permanent Upgrades" coins={save.coins} onClose={onClose}>
+      <p className="mb-5 text-sm text-white/65">
+        Spend coins earned from runs to permanently strengthen every survivor.
+      </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {PERM_UPGRADES.map((u) => {
+          const lv = save.permUpgrades[u.id] || 0;
+          const maxed = lv >= u.maxLevel;
+          const cost = getPermUpgradeCost(u, lv);
+          const canAfford = save.coins >= cost && !maxed;
+          return (
+            <div
+              key={u.id}
+              className="flex flex-col justify-between rounded-xl border border-white/12 bg-white/[0.03] p-4"
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="font-display text-base font-bold text-white">{u.name}</span>
+                  <span className="font-mono-num text-xs text-white/65">
+                    {lv} / {u.maxLevel}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-white/65">{u.description}</p>
+                <div className="mt-2.5 flex gap-1">
+                  {Array.from({ length: u.maxLevel }).map((_, i) => (
+                    <div
+                      key={i}
+                      className={`h-1.5 flex-1 rounded-full ${
+                        i < lv ? 'bg-[#fbbf24]' : 'bg-white/12'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+              <div className="mt-4 flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#34d399]">{u.perLevelLabel}</span>
+                <button
+                  onClick={() => buy(u.id, cost, u.maxLevel)}
+                  disabled={!canAfford}
+                  className={`font-mono-num rounded-lg px-4 py-1.5 text-xs font-bold transition ${
+                    maxed
+                      ? 'bg-white/10 text-white/45'
+                      : canAfford
+                      ? 'bg-[#fbbf24] text-[#14110a] hover:bg-[#fcd34d]'
+                      : 'bg-white/8 text-white/40'
+                  }`}
+                >
+                  {maxed ? 'Maxed' : `${cost} coins`}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </PanelShell>
+  );
+}
+
+export function AchievementsPanel({ save, onClose }: { save: SaveData; onClose: () => void }) {
+  return (
+    <PanelShell
+      title={`Achievements (${save.achievements.length}/${ACHIEVEMENTS.length})`}
+      onClose={onClose}
+    >
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {ACHIEVEMENTS.map((a) => {
+          const done = save.achievements.includes(a.id);
+          const cur = Math.min(a.target, Math.floor(save.stats[a.statKey] || 0));
+          const pct = Math.min(100, (cur / a.target) * 100);
+          return (
+            <div
+              key={a.id}
+              className={`rounded-xl border p-4 ${
+                done
+                  ? 'border-[#34d399]/50 bg-[#34d399]/10'
+                  : 'border-white/10 bg-white/[0.03]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-base font-bold text-white">{a.name}</span>
+                {done ? (
+                  <span className="flex items-center gap-1 text-xs font-semibold text-[#34d399]">
+                    <Check className="h-3.5 w-3.5" /> Unlocked
+                  </span>
+                ) : (
+                  <span className="font-mono-num text-xs text-[#fbbf24]">+{a.rewardCoins}</span>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-white/65">{a.description}</p>
+              <div className="mt-3 flex items-center gap-2">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/12">
+                  <div
+                    className={`h-full ${done ? 'bg-[#34d399]' : 'bg-[#38bdf8]'}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <span className="font-mono-num text-[11px] text-white/60">
+                  {cur}/{a.target}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </PanelShell>
+  );
+}
+
+export function BestiaryPanel({ save, onClose }: { save: SaveData; onClose: () => void }) {
+  const [tab, setTab] = useState<'weapons' | 'enemies' | 'bosses'>('weapons');
+  return (
+    <PanelShell title="Bestiary & Arsenal" onClose={onClose}>
+      <div className="mb-5 flex gap-2 border-b border-white/10 pb-3">
+        {(['weapons', 'enemies', 'bosses'] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`rounded-lg px-4 py-1.5 text-sm font-semibold capitalize transition ${
+              tab === t ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'weapons' && (
+        <div className="flex flex-col gap-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {WEAPON_LIST.map((w) => {
+              const seen = save.discoveredWeapons.includes(w.id);
+              return (
+                <div
+                  key={w.id}
+                  className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]"
+                >
+                  <div className="relative h-24 w-full overflow-hidden border-b border-white/10 bg-black/40">
+                    <WeaponArtwork id={w.id} className="h-full w-full object-cover" />
+                    <div
+                      className="absolute right-2 bottom-2 flex h-6 w-6 items-center justify-center rounded-md bg-black/65"
+                      style={{ color: w.color }}
+                    >
+                      <WeaponIcon id={w.id} className="h-3.5 w-3.5" />
+                    </div>
+                  </div>
+                  <div className="p-3.5">
+                    <div className="text-sm font-bold text-white">{w.name}</div>
+                    <div className="text-[11px] text-white/50">
+                      {w.tag} · {seen ? 'Discovered' : 'Undiscovered'}
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-white/70">{w.description}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div>
+            <h3 className="mb-3 text-sm font-semibold text-[#fbbf24]">Weapon Evolutions</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {EVOLUTION_LIST.map((e) => (
+                <div
+                  key={e.id}
+                  className="overflow-hidden rounded-xl border border-[#fbbf24]/30 bg-[#fbbf24]/6"
+                >
+                  <div className="h-24 w-full overflow-hidden border-b border-[#fbbf24]/20 bg-black/40">
+                    <WeaponArtwork id={`evo_${e.id}`} className="h-full w-full object-cover" />
+                  </div>
+                  <div className="p-3.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-display text-sm font-bold" style={{ color: e.color }}>
+                        {e.name}
+                      </span>
+                      <span className="text-[11px] text-white/60">
+                        {save.discoveredEvolutions.includes(e.id) ? 'Unlocked' : 'Recipe'}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-xs font-medium text-white/85">{e.requirementLabel}</div>
+                    <p className="mt-1 text-xs text-white/65">{e.description}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'enemies' && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {ENEMY_LIST.map((e) => {
+            const seen = save.discoveredEnemies.includes(e.type);
+            return (
+              <div key={e.type} className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                <div className="flex items-center justify-between">
+                  <span className="font-display text-base font-bold text-white">{e.name}</span>
+                  <span className="text-xs text-white/50">{seen ? 'Encountered' : 'Unseen'}</span>
+                </div>
+                <p className="mt-1 text-xs text-white/70">{e.description}</p>
+                <div className="font-mono-num mt-2 text-[11px] text-white/55">
+                  HP {e.baseHp} · Speed {e.speed} · DMG {e.damage}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'bosses' && (
+        <div className="grid grid-cols-1 gap-3">
+          {BOSS_LIST.map((b) => {
+            const seen = save.discoveredBosses.includes(b.id);
+            return (
+              <div key={b.id} className="rounded-xl border border-[#f43f5e]/30 bg-[#f43f5e]/8 p-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="font-display text-lg font-bold text-white">{b.name}</span>
+                    <span className="ml-2 text-xs text-[#fda4af]">{b.title}</span>
+                  </div>
+                  <span className="text-xs text-white/60">{seen ? 'Encountered' : 'Undiscovered'}</span>
+                </div>
+                <p className="mt-2 text-sm text-white/75">{b.description}</p>
+                <div className="font-mono-num mt-2 text-xs text-white/55">
+                  Biome: {MAPS[b.mapId].name} · Base HP {b.baseHp}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </PanelShell>
+  );
+}
+
+export function StatsPanel({ save, onClose }: { save: SaveData; onClose: () => void }) {
+  const s = save.stats;
+  const rows = [
+    ['Total Runs', String(s.totalRuns)],
+    ['Total Playtime', formatTime(s.totalPlaytime)],
+    ['Enemies Defeated', s.totalKills.toLocaleString()],
+    ['Bosses Defeated', String(s.bossesDefeated)],
+    ['Highest Survival Time', formatTime(s.bestTime)],
+    ['Highest Level Reached', String(s.bestLevel)],
+    ['Highest Single Hit', s.highestDamage.toLocaleString()],
+    ['Evolutions Triggered', String(s.evolutionsCount)],
+    ['Chests Opened', String(s.chestsOpened)],
+    ['Favorite Weapon', s.favoriteWeapon || '—'],
+  ];
+  return (
+    <PanelShell title="Statistics" onClose={onClose}>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {rows.map(([label, val]) => (
+          <div
+            key={label}
+            className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3.5"
+          >
+            <span className="text-sm text-white/70">{label}</span>
+            <span className="font-mono-num text-base font-bold text-white">{val}</span>
+          </div>
+        ))}
+      </div>
+    </PanelShell>
+  );
+}
+
+export function HowToPlayPanel({
+  onClose,
+  onReplayTutorial,
+}: {
+  onClose: () => void;
+  onReplayTutorial?: () => void;
+}) {
+  return (
+    <PanelShell title="How to Play" onClose={onClose}>
+      <div className="flex flex-col gap-5 text-sm text-white/80">
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+            <h3 className="font-display text-base font-bold text-[#fbbf24]">PC Controls</h3>
+            <div className="mt-2 flex flex-col gap-1.5 text-xs text-white/75">
+              <div><span className="font-mono-num font-bold text-white">WASD / Arrows</span> — Move</div>
+              <div><span className="font-mono-num font-bold text-white">Space</span> — Dash (Dash Nova + Slipstream Dodge)</div>
+              <div><span className="font-mono-num font-bold text-white">Q / E or Right-drag</span> — Rotate camera</div>
+              <div><span className="font-mono-num font-bold text-white">1 / 2 / 3 · R</span> — Pick upgrade / Reroll</div>
+              <div><span className="font-mono-num font-bold text-white">Esc</span> — Pause game</div>
+            </div>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+            <h3 className="font-display text-base font-bold text-[#38bdf8]">Mobile Controls</h3>
+            <div className="mt-2 flex flex-col gap-1.5 text-xs text-white/75">
+              <div><span className="font-semibold text-white">Left Joystick</span> — Smooth 360° movement</div>
+              <div><span className="font-semibold text-white">Dash Button</span> — Dodge through enemy crowds</div>
+              <div><span className="font-semibold text-white">Auto-Attack</span> — Weapons fire automatically at nearby foes</div>
+              <div><span className="font-semibold text-white">Touch Cards</span> — Tap an upgrade card to equip it</div>
+            </div>
+          </div>
+        </section>
+
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+            <h3 className="font-display text-sm font-bold text-white">1. Field Artifacts</h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-white/65">
+              Collect glowing relics in the arena: <span className="text-[#38bdf8]">Magnet Core</span>, <span className="text-[#4ade80]">Elixir Potion</span>, <span className="text-[#a78bfa]">XP Tome</span>, <span className="text-[#67e8f9]">Chrono Hourglass</span>, <span className="text-[#f97316]">Solar Nova</span>, <span className="text-[#facc15]">Golden Clover</span>, <span className="text-[#fbbf24]">Wisdom Crown</span> & <span className="text-[#e879f9]">Duplicator Prism</span>.
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+            <h3 className="font-display text-sm font-bold text-white">2. Synergies & Evolutions</h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-white/65">
+              Pair 2+ weapons from the same family (Strike, Storm, Flame, Frost, Arcane, Shadow, Tech) to activate real set bonuses, and evolve Lv.4+ weapons!
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+            <h3 className="font-display text-sm font-bold text-white">3. Overdrive & Shrines</h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-white/65">
+              Rapid kills charge <span className="text-[#fbbf24]">Overdrive Surge</span> for huge haste & damage bursts. Stand inside Shrine rings to claim sanctuary buffs.
+            </p>
+          </div>
+        </section>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#c084fc]/30 bg-[#c084fc]/8 p-4 text-xs leading-relaxed text-white/75">
+          <div className="max-w-xl">
+            <span className="font-semibold text-[#d8b4fe]">Tip:</span> Spend coins earned from every run in <span className="text-white">Upgrades</span> for permanent boosts. Complete the interactive tutorial for <span className="text-[#4ade80]">+50 bonus coins</span>!
+          </div>
+          {onReplayTutorial && (
+            <button
+              type="button"
+              onClick={onReplayTutorial}
+              className="rounded-lg border border-[#38bdf8]/45 bg-[#0e2230] px-4 py-2 text-xs font-bold text-[#7dd3fc] transition hover:bg-[#143348] hover:text-white"
+            >
+              Replay Tutorial
+            </button>
+          )}
+        </div>
+      </div>
+    </PanelShell>
+  );
+}
+
+export function SettingsPanel({
+  save,
+  onUpdate,
+  onReset,
+  onClose,
+}: {
+  save: SaveData;
+  onUpdate: (next: SaveData) => void;
+  onReset: () => void;
+  onClose: () => void;
+}) {
+  const [confirmReset, setConfirmReset] = useState(false);
+  const st = save.settings;
+  const set = (patch: Partial<SaveData['settings']>) =>
+    onUpdate({ ...save, settings: { ...st, ...patch } });
+
+  return (
+    <PanelShell title="Settings" onClose={onClose}>
+      <div className="flex flex-col gap-5">
+        <label className="flex flex-col gap-2">
+          <div className="flex justify-between text-sm">
+            <span className="text-white/85">Music Volume</span>
+            <span className="font-mono-num text-white/60">{Math.round(st.musicVolume * 100)}%</span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={st.musicVolume}
+            onChange={(e) => set({ musicVolume: Number(e.target.value) })}
+            className="accent-[#fbbf24]"
+          />
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <div className="flex justify-between text-sm">
+            <span className="text-white/85">Sound Effects Volume</span>
+            <span className="font-mono-num text-white/60">{Math.round(st.sfxVolume * 100)}%</span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={st.sfxVolume}
+            onChange={(e) => set({ sfxVolume: Number(e.target.value) })}
+            className="accent-[#fbbf24]"
+          />
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <div className="flex justify-between text-sm">
+            <span className="text-white/85">Screen Shake Intensity</span>
+            <span className="font-mono-num text-white/60">{Math.round(st.screenShake * 100)}%</span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={st.screenShake}
+            onChange={(e) => set({ screenShake: Number(e.target.value) })}
+            className="accent-[#fbbf24]"
+          />
+        </label>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+          <span className="text-sm text-white/85">Graphics Quality</span>
+          <div className="flex gap-2">
+            {(['low', 'medium', 'high'] as GraphicsQuality[]).map((q) => (
+              <button
+                key={q}
+                onClick={() => set({ graphicsQuality: q })}
+                className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold capitalize ${
+                  st.graphicsQuality === q
+                    ? 'border-[#fbbf24] bg-[#fbbf24]/18 text-white'
+                    : 'border-white/12 bg-white/5 text-white/65'
+                }`}
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm text-white/85">Mobile Touch Controls</span>
+          <div className="flex gap-2">
+            {(['auto', 'on', 'off'] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => set({ mobileControls: m })}
+                className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold capitalize ${
+                  st.mobileControls === m
+                    ? 'border-[#fbbf24] bg-[#fbbf24]/18 text-white'
+                    : 'border-white/12 bg-white/5 text-white/65'
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-white/85">Floating Damage Numbers</span>
+          <button
+            onClick={() => set({ showDamageNumbers: !st.showDamageNumbers })}
+            className={`rounded-lg border px-4 py-1.5 text-xs font-semibold ${
+              st.showDamageNumbers
+                ? 'border-[#34d399] bg-[#34d399]/18 text-[#6ee7b7]'
+                : 'border-white/12 bg-white/5 text-white/60'
+            }`}
+          >
+            {st.showDamageNumbers ? 'Enabled' : 'Hidden'}
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between border-t border-white/10 pt-4 text-xs text-white/55">
+          <span>
+            Save data stored locally in browser · CrazyGames SDK:{' '}
+            {isCrazyGamesAvailable() ? 'Connected' : 'Not loaded (standalone mode)'}
+          </span>
+          {!confirmReset ? (
+            <button
+              onClick={() => setConfirmReset(true)}
+              className="rounded-lg border border-[#ef4444]/40 px-3 py-1.5 text-xs font-semibold text-[#fca5a5] hover:bg-[#ef4444]/15"
+            >
+              Reset Progress
+            </button>
+          ) : (
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  onReset();
+                  setConfirmReset(false);
+                }}
+                className="rounded-lg bg-[#ef4444] px-3 py-1.5 text-xs font-bold text-white"
+              >
+                Confirm Reset
+              </button>
+              <button
+                onClick={() => setConfirmReset(false)}
+                className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/75"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </PanelShell>
+  );
+}
+
+export function PauseModal({
+  onResume,
+  onRestart,
+  onMenu,
+  onSettings,
+}: {
+  onResume: () => void;
+  onRestart: () => void;
+  onMenu: () => void;
+  onSettings: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/62 p-4">
+      <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-white/14 bg-[#10181d]/96 p-6 text-center shadow-2xl">
+        <h2 className="font-display text-3xl font-bold text-white">Paused</h2>
+        <p className="mb-2 text-xs text-white/60">Take a breath. The horde is waiting.</p>
+        <button
+          onClick={onResume}
+          className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#fbbf24] text-sm font-bold text-[#14110a] hover:bg-[#fcd34d]"
+        >
+          <Play className="h-4 w-4 fill-current" />
+          Resume
+        </button>
+        <button
+          onClick={onSettings}
+          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/14 bg-white/5 text-sm font-semibold text-white hover:bg-white/10"
+        >
+          <SettingsIcon className="h-4 w-4" />
+          Settings
+        </button>
+        <button
+          onClick={onRestart}
+          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/14 bg-white/5 text-sm font-semibold text-white hover:bg-white/10"
+        >
+          <RotateCcw className="h-4 w-4" />
+          Restart Run
+        </button>
+        <button
+          onClick={onMenu}
+          className="h-10 rounded-xl text-sm font-medium text-white/65 hover:text-white"
+        >
+          Return to Menu
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function RunSummaryModal({
+  summary,
+  onPlayAgain,
+  onMenu,
+  onRewardedDouble,
+}: {
+  summary: RunSummary;
+  onPlayAgain: () => void;
+  onMenu: () => void;
+  onRewardedDouble: () => void;
+}) {
+  const showRewardAd = isCrazyGamesAvailable() && summary.rewardedDoubleAvailable;
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
+      <div className="panel-scroll flex max-h-[90vh] w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-2xl border border-white/15 bg-[#10181d]/96 p-6 shadow-2xl">
+        <div className="text-center">
+          <div
+            className="text-xs font-semibold tracking-wider"
+            style={{ color: summary.victory ? '#4ade80' : '#f87171' }}
+          >
+            {MODE_INFO[summary.mode].name} · {MAPS[summary.mapId].name}
+          </div>
+          <h2 className="font-display mt-1 text-4xl font-extrabold text-white">
+            {summary.victory ? 'Victory' : 'Run Ended'}
+          </h2>
+          {(summary.isNewBestTime || summary.isNewBestLevel) && (
+            <div className="mt-1 text-xs font-semibold text-[#fbbf24]">
+              {summary.isNewBestTime ? 'New best survival time!' : ''}
+              {summary.isNewBestTime && summary.isNewBestLevel ? ' · ' : ''}
+              {summary.isNewBestLevel ? 'New highest level!' : ''}
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {[
+            ['Survived', formatTime(summary.time)],
+            ['Kills', summary.kills.toLocaleString()],
+            ['Level', String(summary.level)],
+            ['XP Collected', summary.totalXpCollected.toLocaleString()],
+            ['Bosses', String(summary.bossesDefeated)],
+            ['Best Hit', summary.highestHit.toLocaleString()],
+            ['Coins Earned', `+${summary.coinsEarned + summary.bonusCoins}`],
+          ].map(([k, v]) => (
+            <div key={k} className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-center">
+              <div className="text-[11px] text-white/55">{k}</div>
+              <div className="font-mono-num mt-0.5 text-lg font-bold text-white">{v}</div>
+            </div>
+          ))}
+        </div>
+
+        {summary.topWeapons.length > 0 && (
+          <div className="border-t border-white/10 pt-3">
+            <div className="mb-2 text-xs font-semibold text-white/65">Damage Breakdown</div>
+            <div className="flex flex-col gap-1.5">
+              {summary.topWeapons.map((w) => (
+                <div key={w.name} className="flex items-center justify-between text-xs">
+                  <span className="text-white/85">{w.name}</span>
+                  <span className="font-mono-num text-white/65">{w.damage.toLocaleString()}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {summary.newAchievements.length > 0 && (
+          <div className="rounded-xl border border-[#34d399]/35 bg-[#34d399]/10 px-4 py-3">
+            <div className="text-xs font-semibold text-[#34d399]">Achievements Unlocked</div>
+            <div className="mt-1 text-sm font-medium text-white">
+              {summary.newAchievements.join(' · ')}
+            </div>
+          </div>
+        )}
+
+        {showRewardAd && (
+          <button
+            onClick={onRewardedDouble}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#38bdf8]/60 bg-[#38bdf8]/15 text-sm font-bold text-[#7dd3fc] hover:bg-[#38bdf8]/25"
+          >
+            Watch Ad to Double Coins
+          </button>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            onClick={onMenu}
+            className="h-12 rounded-xl border border-white/14 bg-white/5 text-sm font-semibold text-white hover:bg-white/12"
+          >
+            Main Menu
+          </button>
+          <button
+            onClick={onPlayAgain}
+            className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#fbbf24] text-sm font-bold text-[#14110a] hover:bg-[#fcd34d]"
+          >
+            <RotateCcw className="h-4 w-4" />
+            Play Again
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export { Award, BookOpen, BarChart3, HelpCircle, SettingsIcon, ShoppingBag, Users };
