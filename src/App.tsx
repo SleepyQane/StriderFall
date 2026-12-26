@@ -20,6 +20,7 @@ import {
   AchievementsPanel,
 } from './components/SubScreens';
 import { LevelUpModal } from './components/LevelUpModal';
+import { ShrineModal } from './components/ShrineModal';
 import { MobileControls } from './components/MobileControls';
 import { RunSetupScreen, SetupStep } from './components/RunSetupScreen';
 import { Coins } from './components/GameIcons';
@@ -505,6 +506,7 @@ export default function App() {
         <MobileControls
           onMove={(dx, dz) => engineRef.current?.setTouchMove(dx, dz)}
           onDash={() => engineRef.current?.triggerDash()}
+          onSlideChange={(active) => engineRef.current?.setTouchSlide(active)}
           dashReadyRatio={hud.dashReadyRatio}
         />
       )}
@@ -521,6 +523,14 @@ export default function App() {
           onSelect={(id) => engineRef.current?.selectUpgrade(id)}
           onReroll={() => engineRef.current?.rerollUpgrades()}
           onBanish={(id) => engineRef.current?.banishUpgrade(id)}
+        />
+      )}
+
+      {/* Charge Shrine 1-of-3 Stat Boost */}
+      {hud?.phase === 'shrine' && (
+        <ShrineModal
+          choices={hud.shrineChoices}
+          onSelect={(id) => engineRef.current?.selectShrineBoost(id)}
         />
       )}
 

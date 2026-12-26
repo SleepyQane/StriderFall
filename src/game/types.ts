@@ -91,7 +91,7 @@ export type UpgradeCategory = 'offensive' | 'defensive' | 'utility' | 'special' 
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
-export type GamePhase = 'menu' | 'playing' | 'paused' | 'levelup' | 'gameover' | 'victory';
+export type GamePhase = 'menu' | 'playing' | 'paused' | 'levelup' | 'shrine' | 'gameover' | 'victory';
 
 export type SynergyFamily = 'strike' | 'storm' | 'flame' | 'frost' | 'arcane' | 'shadow' | 'tech';
 
@@ -406,9 +406,45 @@ export interface DamageNumberEvent {
   color?: string;
 }
 
+export interface ShrineChoice {
+  id: string;
+  name: string;
+  description: string;
+  statLabel: string;
+  color: string;
+  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+  applyKind:
+    | 'damage'
+    | 'attack_speed'
+    | 'move_speed'
+    | 'max_hp'
+    | 'crit_chance'
+    | 'crit_dmg'
+    | 'area'
+    | 'pickup'
+    | 'gold'
+    | 'xp'
+    | 'armor'
+    | 'shield'
+    | 'jump';
+  value: number;
+}
+
+export interface WorldLabelEvent {
+  id: string;
+  kind: 'chest' | 'shrine' | 'portal';
+  x: number;
+  y: number;
+  text: string;
+  subtext?: string;
+  affordable?: boolean;
+  progress?: number; // 0..1 for shrine charge
+  color: string;
+}
+
 export interface IndicatorEvent {
   id: string;
-  kind: 'chest' | 'shrine' | 'boss' | 'artifact';
+  kind: 'chest' | 'shrine' | 'boss' | 'artifact' | 'portal';
   angle: number; // radians on screen
   dist: number;
   color: string;
@@ -424,6 +460,7 @@ export interface MinimapData {
   chests: Array<{ x: number; z: number }>;
   shrines: Array<{ x: number; z: number }>;
   artifacts: Array<{ x: number; z: number; color: string }>;
+  portal?: { x: number; z: number } | null;
 }
 
 export interface HudSnapshot {
@@ -435,6 +472,14 @@ export interface HudSnapshot {
   xp: number;
   xpToNext: number;
   level: number;
+  stage: number;
+  nextChestCost: number;
+  finalSwarm: {
+    active: boolean;
+    tier: number;
+    elapsed: number;
+    nextMapName: string;
+  } | null;
   timer: number;
   targetTime: number | null;
   kills: number;
@@ -467,6 +512,7 @@ export interface HudSnapshot {
   } | null;
   levelUpChoices: UpgradeChoice[];
   levelUpQueue: number;
+  shrineChoices: ShrineChoice[];
   rerollsLeft: number;
   banishesLeft: number;
   activeSynergies: ActiveSynergyState[];
@@ -475,6 +521,7 @@ export interface HudSnapshot {
   overdriveActive: number; // seconds left when surging
   tutorial: TutorialHudState | null;
   damageNumbers: DamageNumberEvent[];
+  worldLabels: WorldLabelEvent[];
   indicators: IndicatorEvent[];
   muted: boolean;
   enemyCount: number;

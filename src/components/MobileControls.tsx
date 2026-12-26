@@ -1,16 +1,18 @@
 import { useRef, useState } from 'react';
-import { ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 
 interface MobileControlsProps {
   onMove: (dx: number, dz: number) => void;
   onDash: () => void;
+  onSlideChange?: (active: boolean) => void;
   dashReadyRatio: number;
 }
 
-export function MobileControls({ onMove, onDash, dashReadyRatio }: MobileControlsProps) {
+export function MobileControls({ onMove, onDash, onSlideChange, dashReadyRatio }: MobileControlsProps) {
   const baseRef = useRef<HTMLDivElement>(null);
   const pointerIdRef = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const [sliding, setSliding] = useState(false);
   const maxR = 40;
 
   const updateStick = (clientX: number, clientY: number) => {
@@ -28,6 +30,11 @@ export function MobileControls({ onMove, onDash, dashReadyRatio }: MobileControl
     }
     setKnob({ x: dx, y: dy });
     onMove(dx / maxR, dy / maxR);
+  };
+
+  const endSlide = () => {
+    setSliding(false);
+    onSlideChange?.(false);
   };
 
   return (
@@ -63,22 +70,44 @@ export function MobileControls({ onMove, onDash, dashReadyRatio }: MobileControl
         />
       </div>
 
-      {/* Large Jump Button */}
-      <button
-        onPointerDown={(e) => {
-          e.preventDefault();
-          onDash();
-        }}
-        aria-label="Jump"
-        className={`pointer-events-auto flex h-20 w-20 touch-none flex-col items-center justify-center gap-0.5 rounded-full border text-xs font-bold transition ${
-          dashReadyRatio >= 0.99
-            ? 'border-[#d8b468] bg-[#241c10]/85 text-[#f0d394] active:scale-95'
-            : 'border-white/20 bg-[#0d1418]/70 text-white/50'
-        }`}
-      >
-        <ArrowUp className="h-6 w-6" />
-        <span>Jump</span>
-      </button>
+      {/* Action Buttons: Slide (hold) & Jump */}
+      <div className="flex items-end gap-3">
+        <button
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setSliding(true);
+            onSlideChange?.(true);
+          }}
+          onPointerUp={endSlide}
+          onPointerCancel={endSlide}
+          aria-label="Slide"
+          className={`pointer-events-auto flex h-16 w-16 touch-none flex-col items-center justify-center gap-0.5 rounded-full border text-[11px] font-bold transition ${
+            sliding
+              ? 'scale-95 border-[#7dd3fc] bg-[#0c2738]/90 text-[#bae6fd]'
+              : 'border-white/30 bg-[#0d1418]/80 text-white/80'
+          }`}
+        >
+          <ArrowDown className="h-5 w-5" />
+          <span>Slide</span>
+        </button>
+
+        <button
+          onPointerDown={(e) => {
+            e.preventDefault();
+            onDash();
+          }}
+          aria-label="Jump"
+          className={`pointer-events-auto flex h-20 w-20 touch-none flex-col items-center justify-center gap-0.5 rounded-full border text-xs font-bold transition ${
+            dashReadyRatio >= 0.99
+              ? 'border-[#d8b468] bg-[#241c10]/85 text-[#f0d394] active:scale-95'
+              : 'border-white/20 bg-[#0d1418]/70 text-white/50'
+          }`}
+        >
+          <ArrowUp className="h-6 w-6" />
+          <span>Jump</span>
+        </button>
+      </div>
     </div>
   );
 }

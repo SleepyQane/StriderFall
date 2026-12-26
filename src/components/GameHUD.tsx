@@ -98,6 +98,22 @@ function MinimapCanvas({ data }: { data: MinimapData }) {
       ctx.stroke();
     }
 
+    // Portal to next map (pulsing ring beacon)
+    if (data.portal) {
+      const px0 = half + data.portal.x * scale;
+      const py0 = half + data.portal.z * scale;
+      const pPulse = 1 + Math.sin(performance.now() * 0.008) * 0.25;
+      ctx.strokeStyle = data.accent;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px0, py0, 5.2 * pPulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(px0, py0, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Enemies, Elites & Bosses
     const pulse = 1 + Math.sin(performance.now() * 0.01) * 0.25;
     for (let i = 0; i < data.enemies.length; i++) {
@@ -203,7 +219,48 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
         ))}
       </div>
 
-      {/* Off-screen Directional Indicators for Chests, Shrines, Boss */}
+      {/* World-projected Labels: Chest Prices, Charge Shrines & Portal */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        {hud.worldLabels.map((lbl) => (
+          <div
+            key={lbl.id}
+            style={{
+              left: `${lbl.x}px`,
+              top: `${lbl.y}px`,
+              transform: 'translate(-50%, -100%)',
+              borderColor:
+                lbl.kind === 'chest'
+                  ? lbl.affordable
+                    ? 'rgba(251,191,36,0.72)'
+                    : 'rgba(248,113,113,0.72)'
+                  : `${lbl.color}88`,
+            }}
+            className="absolute flex flex-col items-center gap-0.5 rounded-md border bg-[#09080c]/90 px-2 py-0.5 text-center shadow-lg"
+          >
+            <span
+              className={`font-mono-num text-[11px] font-bold tracking-wide ${
+                lbl.kind === 'portal' ? 'uppercase' : ''
+              }`}
+              style={{ color: lbl.color }}
+            >
+              {lbl.text}
+            </span>
+            {lbl.subtext && (
+              <span className="text-[10px] font-semibold text-white/80">{lbl.subtext}</span>
+            )}
+            {lbl.kind === 'shrine' && (lbl.progress ?? 0) > 0.005 && (
+              <div className="h-1 w-16 overflow-hidden rounded-full bg-white/15">
+                <div
+                  className="h-full bg-[#7dd3fc]"
+                  style={{ width: `${Math.min(100, (lbl.progress ?? 0) * 100)}%` }}
+                />
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Off-screen Directional Indicators for Chests, Shrines, Portal, Boss */}
       {hud.indicators.map((ind) => {
         const cx = 50 + Math.cos(ind.angle) * 41;
         const cy = 50 + Math.sin(ind.angle) * 38;
@@ -231,6 +288,8 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
                 ? 'Boss'
                 : ind.kind === 'chest'
                 ? 'Chest'
+                : ind.kind === 'portal'
+                ? 'Portal'
                 : ind.kind === 'artifact'
                 ? 'Artifact'
                 : 'Shrine'}{' '}
@@ -383,7 +442,11 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
 
       {/* Top Center: Timer & Boss Bar */}
       <div className="fixed top-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
-        <div className="flex items-center gap-4 rounded-xl border border-[#d8b468]/18 bg-[#09080c]/90 px-4 py-2 text-sm">
+        <div className="flex items-center gap-3.5 rounded-xl border border-[#d8b468]/18 bg-[#09080c]/90 px-4 py-2 text-sm">
+          <span className="font-mono-num text-[11px] font-bold uppercase tracking-wider text-[#7dd3fc]">
+            S{hud.stage}
+          </span>
+          <span className="text-[#ebe7df]/25">·</span>
           <span className="font-mono-num text-lg font-bold tracking-tight text-[#ebe7df]">
             {formatTime(hud.timer)}
           </span>
@@ -399,9 +462,17 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
           </span>
           <span className="text-[#ebe7df]/25">·</span>
           <span className="font-mono-num text-xs font-semibold text-[#d8b468]">
-            {hud.coinsEarned} Coins
+            {hud.coinsEarned} Gold
           </span>
         </div>
+
+        {hud.finalSwarm && (
+          <div className="flex items-center gap-2 rounded-lg border border-[#f43f5e]/60 bg-[#2a0c14]/92 px-3.5 py-1 text-xs font-bold text-[#fda4af]">
+            <span className="uppercase tracking-wider text-[#f43f5e]">Final Swarm · Tier {hud.finalSwarm.tier}</span>
+            <span className="text-white/35">|</span>
+            <span className="text-white/85">Portal → {hud.finalSwarm.nextMapName}</span>
+          </div>
+        )}
 
         {hud.tutorial && hud.phase === 'playing' && (
           <div className="pointer-events-auto flex w-[min(360px,84vw)] flex-col gap-1.5 rounded-xl border border-[#38bdf8]/45 bg-[#0b151e]/92 px-4 py-2.5 shadow-xl">
@@ -537,7 +608,9 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
         <span>·</span>
         <span>Space jump</span>
         <span>·</span>
-        <span>Q/E or Right-drag rotate</span>
+        <span>Shift slide</span>
+        <span>·</span>
+        <span>Click lock mouse</span>
         <span>·</span>
         <span>Esc pause</span>
       </div>

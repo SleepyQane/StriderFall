@@ -18,6 +18,7 @@ import {
   getMutatorCoinBonus,
   getXpForNextLevel,
   MAPS,
+  MAP_LIST,
   MODE_INFO,
   pickRandomArtifact,
   RUN_LENGTH_SECONDS,
@@ -54,10 +55,13 @@ import {
   GamePhase,
   getArenaRadiusAtAngle,
   getTerrainHeightAt,
+  getTerrainNormalAt,
   HudSnapshot,
   IndicatorEvent,
   MapId,
   MutatorId,
+  ShrineChoice,
+  WorldLabelEvent,
   PLAY_RADIUS,
   PlayerStats,
   RunSummary,
@@ -206,11 +210,22 @@ interface ShrineEntity {
   group: THREE.Group;
   crystal: THREE.Mesh;
   ring: THREE.Mesh;
+  fillDisc: THREE.Mesh;
   x: number;
   z: number;
   kind: 'heal' | 'damage' | 'magnet';
   progress: number;
   used: boolean;
+}
+
+interface PortalEntity {
+  group: THREE.Group;
+  vortex: THREE.Mesh;
+  ring: THREE.Mesh;
+  beam: THREE.Mesh;
+  x: number;
+  z: number;
+  nextMapId: MapId;
 }
 
 interface ArtifactEntity {
@@ -322,6 +337,12 @@ export class StriderfallEngine {
   private jumpBufferTimer = 0;
   private jumpsUsed = 0;
   private peakAirHeight = 0;
+  private isSliding = false;
+  private slideTimer = 0;
+  private slideBurstCd = 0;
+  private slideDustTimer = 0;
+  private slideDirX = 0;
+  private slideDirZ = 1;
   private walkPhase = 0;
   private swingAnim = 0;
   private bossTookDamage = false;
@@ -371,9 +392,17 @@ export class StriderfallEngine {
   private tutorialObjDone = false;
   private kills = 0;
   private coinsEarned = 0;
+  private coinsSpent = 0;
+  private chestsOpened = 0;
+  private chestCantAffordCd = 0;
+  private stage = 1;
+  private finalSwarmActive = false;
+  private finalSwarmTime = 0;
+  private lastSwarmTier = 0;
+  private portal: PortalEntity | null = null;
+  private currentShrineChoices: ShrineChoice[] = [];
   private bossesDefeated = 0;
   private highestHit = 0;
-  private chestsOpened = 0;
   private evolvedThisRun: string[] = [];
   private spawnTimer = 0;
   private eliteTimer = 50;
@@ -406,9 +435,13 @@ export class StriderfallEngine {
   private keys = new Set<string>();
   private touchMoveX = 0;
   private touchMoveZ = 0;
+  private touchSlide = false;
   private cameraYawOffset = 0;
+  private cameraPitch = 0.28;
+  private isPointerLocked = false;
   private isDraggingCamera = false;
   private lastDragX = 0;
+  private lastDragY = 0;
 
   // Loop & timing
   private frameId = 0;
@@ -556,6 +589,8 @@ export class StriderfallEngine {
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
     document.addEventListener('visibilitychange', this.handleVisibility);
+    document.addEventListener('pointerlockchange', this.handlePointerLockChange);
+    document.addEventListener('pointerlockerror', this.handlePointerLockError);
 
     const dom = this.renderer.domElement;
     dom.addEventListener('contextmenu', this.handleContextMenu);
@@ -566,23 +601,78 @@ export class StriderfallEngine {
     dom.addEventListener('webglcontextrestored', this.handleContextRestored);
   }
 
+  private releasePointerLock(): void {
+    this.isPointerLocked = false;
+    this.isDraggingCamera = false;
+    try {
+      if (document.pointerLockElement) {
+        document.exitPointerLock?.();
+      }
+    } catch {
+      // ignore browsers/iframes that disallow exitPointerLock
+    }
+  }
+
+  private handlePointerLockChange = () => {
+    this.isPointerLocked = document.pointerLockElement === this.renderer.domElement;
+    if (this.isPointerLocked && this.phase !== 'playing') {
+      this.releasePointerLock();
+    }
+  };
+
+  private handlePointerLockError = () => {
+    this.isPointerLocked = false;
+  };
+
   private handleContextMenu = (e: MouseEvent) => {
     e.preventDefault();
   };
 
   private handlePointerDown = (e: PointerEvent) => {
     sound.unlock();
-    if (e.button === 2) {
+    if (this.phase === 'playing') {
+      if (e.button === 0 && !this.isPointerLocked && e.pointerType === 'mouse') {
+        const dom = this.renderer.domElement;
+        if (dom.requestPointerLock) {
+          try {
+            const res = dom.requestPointerLock() as unknown as Promise<void> | undefined;
+            if (res && typeof res.catch === 'function') {
+              res.catch(() => {
+                // fallback to drag camera in restricted sandboxes
+              });
+            }
+          } catch {
+            // ignore pointer lock restrictions
+          }
+        }
+      }
+      if (e.button === 2 || (!this.isPointerLocked && e.button === 0)) {
+        this.isDraggingCamera = true;
+        this.lastDragX = e.clientX;
+        this.lastDragY = e.clientY;
+      }
+    } else if (e.button === 2) {
       this.isDraggingCamera = true;
       this.lastDragX = e.clientX;
+      this.lastDragY = e.clientY;
     }
   };
 
   private handlePointerMove = (e: PointerEvent) => {
+    if (this.isPointerLocked && this.phase === 'playing') {
+      this.cameraYawOffset -= e.movementX * 0.0028;
+      this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + e.movementY * 0.0024, 0.05, 0.98);
+      return;
+    }
     if (!this.isDraggingCamera) return;
     const dx = e.clientX - this.lastDragX;
+    const dy = e.clientY - this.lastDragY;
     this.lastDragX = e.clientX;
+    this.lastDragY = e.clientY;
     this.cameraYawOffset -= dx * 0.006;
+    if (this.phase === 'playing') {
+      this.cameraPitch = THREE.MathUtils.clamp(this.cameraPitch + dy * 0.0045, 0.05, 0.98);
+    }
   };
 
   private handlePointerUp = () => {
@@ -609,6 +699,9 @@ export class StriderfallEngine {
 
   private handleBlur = () => {
     this.keys.clear();
+    this.touchSlide = false;
+    this.isSliding = false;
+    this.releasePointerLock();
     if (this.phase === 'playing') {
       this.pauseGame();
     }
@@ -616,6 +709,7 @@ export class StriderfallEngine {
 
   private handleVisibility = () => {
     if (document.hidden && this.phase === 'playing') {
+      this.releasePointerLock();
       this.pauseGame();
     }
   };
@@ -647,6 +741,10 @@ export class StriderfallEngine {
       if (code === 'Digit1' && this.currentChoices[0]) this.selectUpgrade(this.currentChoices[0].id);
       if (code === 'Digit2' && this.currentChoices[1]) this.selectUpgrade(this.currentChoices[1].id);
       if (code === 'Digit3' && this.currentChoices[2]) this.selectUpgrade(this.currentChoices[2].id);
+    } else if (this.phase === 'shrine') {
+      if (code === 'Digit1' && this.currentShrineChoices[0]) this.selectShrineBoost(this.currentShrineChoices[0].id);
+      if (code === 'Digit2' && this.currentShrineChoices[1]) this.selectShrineBoost(this.currentShrineChoices[1].id);
+      if (code === 'Digit3' && this.currentShrineChoices[2]) this.selectShrineBoost(this.currentShrineChoices[2].id);
     } else if (this.phase === 'gameover' || this.phase === 'victory') {
       if (code === 'KeyR') this.startRun();
     }
@@ -662,7 +760,9 @@ export class StriderfallEngine {
     const charChanged = next.selectedCharacter !== this.currentCharId && this.phase === 'menu';
     this.save = next;
     sound.setVolumes(next.settings.musicVolume, next.settings.sfxVolume);
-    this.cameraYawOffset = THREE.MathUtils.degToRad(next.settings.cameraAngleOffset || 0);
+    if (this.phase !== 'playing') {
+      this.cameraYawOffset = THREE.MathUtils.degToRad(next.settings.cameraAngleOffset || 0);
+    }
     this.applyQualitySettings();
     if (mapChanged) {
       this.currentMapId = next.selectedMap;
@@ -678,6 +778,10 @@ export class StriderfallEngine {
   public setTouchMove(dx: number, dz: number): void {
     this.touchMoveX = dx;
     this.touchMoveZ = dz;
+  }
+
+  public setTouchSlide(active: boolean): void {
+    this.touchSlide = active;
   }
 
   public setPreviewMode(mode: boolean | 'none' | 'hero' | 'biome'): void {
@@ -719,13 +823,15 @@ export class StriderfallEngine {
       this.dashCooldownTimer = this.stats.dashCooldown * 0.45;
     }
 
-    // Small forward leap boost in current move direction
+    // Keep slide speed into jump (Megabonk bunny-hop momentum!)
     const len = Math.hypot(this.playerVx, this.playerVz);
+    const boost = this.isSliding ? 3.6 : 5.2;
+    this.isSliding = false;
     if (len > 0.5) {
       this.dashDirX = this.playerVx / len;
       this.dashDirZ = this.playerVz / len;
-      this.playerVx += this.dashDirX * 5.2;
-      this.playerVz += this.dashDirZ * 5.2;
+      this.playerVx += this.dashDirX * boost;
+      this.playerVz += this.dashDirZ * boost;
     } else {
       this.dashDirX = this.playerFacingX;
       this.dashDirZ = this.playerFacingZ;
@@ -765,6 +871,9 @@ export class StriderfallEngine {
   public pauseGame(): void {
     if (this.phase !== 'playing') return;
     this.phase = 'paused';
+    this.touchSlide = false;
+    this.isSliding = false;
+    this.releasePointerLock();
     sound.pause();
     cgGameplayStop();
     this.emitHud();
@@ -782,6 +891,11 @@ export class StriderfallEngine {
   public returnToMenu(): void {
     this.clearEntities();
     this.phase = 'menu';
+    this.touchSlide = false;
+    this.isSliding = false;
+    this.releasePointerLock();
+    this.camera.fov = 48;
+    this.camera.updateProjectionMatrix();
     this.runSummary = null;
     this.banner = null;
     this.flash = null;
@@ -802,6 +916,7 @@ export class StriderfallEngine {
     this.playerZ = 0;
     const baseGroundY = getTerrainHeightAt(0, 0, this.currentMapId);
     this.playerRig.group.position.set(0, baseGroundY, 0);
+    this.playerRig.body.rotation.x = 0;
     this.playerShadow.position.set(0, baseGroundY + 0.04, 0);
     this.dashRing.position.set(0, baseGroundY + 0.06, 0);
     this.collectRing.position.set(0, baseGroundY + 0.07, 0);
@@ -865,6 +980,14 @@ export class StriderfallEngine {
     this.jumpBufferTimer = 0;
     this.jumpsUsed = 0;
     this.peakAirHeight = 0;
+    this.isSliding = false;
+    this.slideTimer = 0;
+    this.slideBurstCd = 0;
+    this.slideDustTimer = 0;
+    this.touchSlide = false;
+    this.cameraPitch = 0.28;
+    this.camera.fov = 48;
+    this.camera.updateProjectionMatrix();
     this.bossTookDamage = false;
     this.currentRunRewardedClaimed = false;
 
@@ -879,9 +1002,16 @@ export class StriderfallEngine {
     this.banishedKeys.clear();
     this.kills = 0;
     this.coinsEarned = 0;
+    this.coinsSpent = 0;
     this.bossesDefeated = 0;
     this.highestHit = 0;
     this.chestsOpened = 0;
+    this.chestCantAffordCd = 0;
+    this.stage = 1;
+    this.finalSwarmActive = false;
+    this.finalSwarmTime = 0;
+    this.lastSwarmTier = 0;
+    this.currentShrineChoices = [];
     this.evolvedThisRun = [];
     this.pendingNewAchievements = [];
     this.runSummary = null;
@@ -972,7 +1102,13 @@ export class StriderfallEngine {
       const a = (i / 4) * Math.PI * 2 + 0.4;
       this.spawnGem(Math.cos(a) * 6.5, Math.sin(a) * 6.5, 10, 'xp');
     }
-    // Spawn one visible Shrine & two starter Field Artifacts so players immediately discover them!
+    // Spawn starter gold coins nearby so the first chest feels achievable quickly!
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 1.1;
+      this.spawnGem(Math.cos(a) * 8.2, Math.sin(a) * 8.2, 4, 'gold');
+    }
+    // Spawn one visible Chest, one Charge Shrine & two starter Field Artifacts immediately!
+    this.spawnChest(-13, 10);
     this.spawnShrine(14, -12, 'damage');
     this.spawnArtifact(-11, -7, 'elixir_potion');
     this.spawnArtifact(10, 9, 'magnet_core');
@@ -1358,6 +1494,7 @@ export class StriderfallEngine {
         this.currentCharId
       );
       this.phase = 'levelup';
+      this.releasePointerLock();
     } else {
       this.currentChoices = [];
       this.phase = 'playing';
@@ -2165,8 +2302,238 @@ export class StriderfallEngine {
     this.chests = [];
     this.shrines = [];
     this.artifacts = [];
+    this.portal = null;
     this.orbVisuals = [];
     this.dmgQueue = [];
+  }
+
+  public getNextChestCost(): number {
+    return Math.round(25 + this.chestsOpened * 22 + Math.pow(this.chestsOpened, 1.55) * 9);
+  }
+
+  private getNextMapDef(): (typeof MAP_LIST)[number] {
+    const idx = MAP_LIST.findIndex((m) => m.id === this.currentMapId);
+    return MAP_LIST[(idx + 1) % MAP_LIST.length];
+  }
+
+  private generateShrineChoices(): ShrineChoice[] {
+    const pool: ShrineChoice[] = [
+      { id: 'shrine_dmg', name: 'Wrath of Steel', description: 'All weapons strike harder.', statLabel: '+18% Damage', color: '#f97316', rarity: 'rare', applyKind: 'damage', value: 0.18 },
+      { id: 'shrine_spd', name: 'Quicksilver Pulse', description: 'Weapons cycle faster.', statLabel: '+15% Attack Speed', color: '#38bdf8', rarity: 'rare', applyKind: 'attack_speed', value: 0.15 },
+      { id: 'shrine_move', name: 'Gale Stride', description: 'Sprint and slide faster.', statLabel: '+14% Move Speed', color: '#5eead4', rarity: 'common', applyKind: 'move_speed', value: 0.14 },
+      { id: 'shrine_hp', name: 'Vital Chalice', description: 'Increases max HP and heals fully.', statLabel: '+35 Max HP & Heal', color: '#4ade80', rarity: 'rare', applyKind: 'max_hp', value: 35 },
+      { id: 'shrine_crit', name: 'Executioner Eye', description: 'Sharper critical strikes.', statLabel: '+10% Crit Chance', color: '#f43f5e', rarity: 'epic', applyKind: 'crit_chance', value: 0.1 },
+      { id: 'shrine_critd', name: 'Savage Edge', description: 'Devastating critical hits.', statLabel: '+35% Crit Damage', color: '#fb7185', rarity: 'epic', applyKind: 'crit_dmg', value: 0.35 },
+      { id: 'shrine_area', name: 'Expanded Reach', description: 'Larger blasts and weapon arcs.', statLabel: '+18% Area', color: '#c084fc', rarity: 'rare', applyKind: 'area', value: 0.18 },
+      { id: 'shrine_pickup', name: 'Lodestone Grace', description: 'Pull gems & gold from farther away.', statLabel: '+35% Pickup Radius', color: '#60a5fa', rarity: 'common', applyKind: 'pickup', value: 0.35 },
+      { id: 'shrine_gold', name: 'Gilded Blessing', description: 'Richer coins for chests & meta.', statLabel: '+30% Gold Gain', color: '#fbbf24', rarity: 'rare', applyKind: 'gold', value: 0.3 },
+      { id: 'shrine_xp', name: 'Scholar Sigil', description: 'Level up significantly faster.', statLabel: '+22% XP Gain', color: '#a78bfa', rarity: 'rare', applyKind: 'xp', value: 0.22 },
+      { id: 'shrine_armor', name: 'Iron Bastion', description: 'Reduce incoming damage & add shield.', statLabel: '+6 Armor · +25 Shield', color: '#cbd5e1', rarity: 'epic', applyKind: 'armor', value: 6 },
+      { id: 'shrine_jump', name: 'Skyward Leap', description: 'Higher vaults & extra air jump.', statLabel: '+1 Jump · +12% Force', color: '#7dd3fc', rarity: 'legendary', applyKind: 'jump', value: 1 },
+    ];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, 3);
+  }
+
+  public selectShrineBoost(id: string): void {
+    if (this.phase !== 'shrine') return;
+    const choice = this.currentShrineChoices.find((c) => c.id === id);
+    if (!choice) return;
+    switch (choice.applyKind) {
+      case 'damage':
+        this.stats.damageMult *= 1 + choice.value;
+        break;
+      case 'attack_speed':
+        this.stats.attackSpeedMult *= 1 + choice.value;
+        break;
+      case 'move_speed':
+        this.stats.moveSpeed *= 1 + choice.value;
+        break;
+      case 'max_hp':
+        this.stats.maxHp += choice.value;
+        this.stats.hp = this.stats.maxHp;
+        break;
+      case 'crit_chance':
+        this.stats.critChance = Math.min(0.95, this.stats.critChance + choice.value);
+        break;
+      case 'crit_dmg':
+        this.stats.critDamage += choice.value;
+        break;
+      case 'area':
+        this.stats.areaMult *= 1 + choice.value;
+        break;
+      case 'pickup':
+        this.stats.pickupRadius *= 1 + choice.value;
+        break;
+      case 'gold':
+        this.stats.goldMult *= 1 + choice.value;
+        break;
+      case 'xp':
+        this.stats.xpMult *= 1 + choice.value;
+        break;
+      case 'armor':
+        this.stats.armor += choice.value;
+        this.stats.maxShield += 25;
+        this.stats.shield = Math.min(this.stats.maxShield, this.stats.shield + 25);
+        break;
+      case 'shield':
+        this.stats.maxShield += choice.value;
+        this.stats.shield = this.stats.maxShield;
+        break;
+      case 'jump':
+        this.stats.maxJumps = (this.stats.maxJumps ?? 1) + 1;
+        this.stats.jumpForce = (this.stats.jumpForce ?? 15.8) * 1.12;
+        break;
+    }
+    this.showBanner(choice.name, choice.statLabel, choice.color);
+    this.triggerFlash(choice.color, 0.2);
+    sound.playEvolution();
+    this.currentShrineChoices = [];
+    this.phase = 'playing';
+    this.lastTimestamp = performance.now();
+    this.emitHud();
+  }
+
+  private spawnPortal(): void {
+    if (this.portal) return;
+    const nextMap = this.getNextMapDef();
+    const a = Math.atan2(-this.playerFacingZ, -this.playerFacingX) + Math.PI; // ahead of hero
+    let px = this.playerX + Math.cos(a) * 18;
+    let pz = this.playerZ + Math.sin(a) * 18;
+    const r = Math.hypot(px, pz);
+    const maxR = getArenaRadiusAtAngle(Math.atan2(pz, px), this.currentMapId) - 6;
+    if (r > maxR) {
+      px *= maxR / r;
+      pz *= maxR / r;
+    }
+    const groundY = getTerrainHeightAt(px, pz, this.currentMapId);
+    const group = new THREE.Group();
+    group.position.set(px, groundY, pz);
+
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: 0x262936,
+      roughness: 0.32,
+      metalness: 0.78,
+      emissive: nextMap.accentHex,
+      emissiveIntensity: 0.28,
+    });
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.28, 10, 28), frameMat);
+    arch.position.y = 2.6;
+    group.add(arch);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.75, 0.08, 8, 32),
+      new THREE.MeshBasicMaterial({ color: nextMap.accentHex, transparent: true, opacity: 0.85 })
+    );
+    ring.position.y = 2.6;
+    group.add(ring);
+
+    const vortex = new THREE.Mesh(
+      new THREE.CircleGeometry(2.1, 28),
+      new THREE.MeshBasicMaterial({
+        color: nextMap.accentHex,
+        transparent: true,
+        opacity: 0.62,
+        side: THREE.DoubleSide,
+      })
+    );
+    vortex.position.y = 2.6;
+    group.add(vortex);
+
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.7, 3.1, 0.34, 20),
+      new THREE.MeshStandardMaterial({ color: 0x161922, roughness: 0.6, metalness: 0.4 })
+    );
+    base.position.y = 0.17;
+    group.add(base);
+
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 1.5, 26, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: nextMap.accentHex,
+        transparent: true,
+        opacity: 0.18,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    beam.position.y = 13;
+    group.add(beam);
+
+    this.entityGroup.add(group);
+    this.portal = { group, vortex, ring, beam, x: px, z: pz, nextMapId: nextMap.id };
+  }
+
+  private startFinalSwarm(reason: 'boss' | 'timer'): void {
+    if (this.finalSwarmActive || this.currentMode === 'boss_rush') return;
+    this.finalSwarmActive = true;
+    this.finalSwarmTime = 0;
+    this.lastSwarmTier = 0;
+    sound.setIntensity('boss');
+    this.triggerFlash('#f43f5e', 0.28);
+    this.shakeIntensity = Math.max(this.shakeIntensity, 0.55);
+    this.spawnPortal();
+    const nextMap = this.getNextMapDef();
+    this.showBanner(
+      'FINAL SWARM',
+      reason === 'boss'
+        ? `Boss felled! Enemies surge stronger every minute · Portal to ${nextMap.name} opened!`
+        : `Time expired! Enemies surge stronger every minute · Portal to ${nextMap.name} opened!`,
+      '#f43f5e'
+    );
+    // Burst initial swarm wave right around the arena
+    for (let i = 0; i < 6; i++) {
+      this.spawnEnemy(this.rollEnemyType(Math.max(4, this.runTime / 60)));
+    }
+  }
+
+  private advanceToNextMap(): void {
+    if (!this.portal) return;
+    const nextMap = MAPS[this.portal.nextMapId];
+    this.stage += 1;
+    this.finalSwarmActive = false;
+    this.finalSwarmTime = 0;
+    this.lastSwarmTier = 0;
+    this.currentMapId = nextMap.id;
+    this.clearEntities();
+    this.buildWorld(nextMap.id);
+    this.playerX = 0;
+    this.playerZ = 0;
+    this.playerY = 0;
+    this.playerVx = 0;
+    this.playerVy = 0;
+    this.playerVz = 0;
+    this.playerInvuln = 1.6;
+    this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + Math.round(this.stats.maxHp * 0.35));
+    const groundY = getTerrainHeightAt(0, 0, this.currentMapId);
+    this.playerRig.group.position.set(0, groundY, 0);
+    this.playerShadow.position.set(0, groundY + 0.04, 0);
+    if (this.currentMode === 'classic' || this.currentMode === 'challenge' || this.currentMode === 'daily') {
+      const stageLen =
+        this.currentMode === 'classic' ? RUN_LENGTH_SECONDS[this.save.selectedRunLength].seconds : 360;
+      this.targetTime = this.runTime + stageLen;
+      this.nextBossTime = this.runTime + Math.round(stageLen * 0.55);
+    } else {
+      this.nextBossTime = this.runTime + 150;
+    }
+    this.spawnTimer = 1.3;
+    this.chestTimer = 28;
+    this.shrineTimer = 26;
+    this.spawnChest(-13, 11);
+    this.spawnShrine(14, -12, 'damage');
+    this.spawnArtifact(-10, -8, pickRandomArtifact());
+    this.spawnArtifact(11, 9, pickRandomArtifact());
+    for (let i = 0; i < 4; i++) {
+      this.spawnEnemy(this.rollEnemyType(Math.max(1.5, this.stage * 1.4)), 22 + Math.random() * 6);
+    }
+    sound.setIntensity('calm');
+    sound.playVictory();
+    this.triggerFlash(nextMap.accent, 0.35);
+    this.showBanner(`Stage ${this.stage}: ${nextMap.name}`, 'Entered the portal · Stronger foes await!', nextMap.accent);
+    this.emitHud();
   }
 
   // --- Spawning ---
@@ -2176,9 +2543,15 @@ export class StriderfallEngine {
     const minutes = this.runTime / 60;
     // Gentle early ramp during the first 45 seconds before hitting full pace
     const earlyRamp = Math.min(1, this.runTime / 45);
+    const swarmMins = this.finalSwarmActive ? this.finalSwarmTime / 60 : 0;
+    const swarmTier = this.finalSwarmActive ? Math.floor(swarmMins) : 0;
+    const swarmHpMult = this.finalSwarmActive ? 1 + swarmTier * 0.45 + swarmMins * 0.25 : 1;
+    const swarmDmgMult = this.finalSwarmActive ? 1 + swarmTier * 0.25 + swarmMins * 0.12 : 1;
     const hpScale =
-      (0.76 + 0.24 * earlyRamp + minutes * 0.52 + minutes * minutes * 0.08 + this.stats.curse * 0.15) * diff.hp;
-    const dmgScale = (0.8 + 0.2 * earlyRamp + minutes * 0.12) * diff.dmg;
+      (0.76 + 0.24 * earlyRamp + minutes * 0.52 + minutes * minutes * 0.08 + this.stats.curse * 0.15) *
+      diff.hp *
+      swarmHpMult;
+    const dmgScale = (0.8 + 0.2 * earlyRamp + minutes * 0.12) * diff.dmg * swarmDmgMult;
 
     let x = xOverride;
     let z = zOverride;
@@ -2210,8 +2583,11 @@ export class StriderfallEngine {
     const mutHpMult = this.activeMutators.has('artifact_storm') ? 1.2 : 1.0;
     const mutDmgMult = this.activeMutators.has('greed_tax') ? 1.25 : 1.0;
     const mutSpeedMult = this.activeMutators.has('overclock') ? 1.22 : 1.0;
+    const swarmSpdMult = this.finalSwarmActive ? 1 + Math.min(0.65, (this.finalSwarmTime / 60) * 0.12) : 1;
     const speedBonus =
-      (this.currentMode === 'challenge' ? 1.35 : this.currentMode === 'daily' ? 1.15 : 1.0) * mutSpeedMult;
+      (this.currentMode === 'challenge' ? 1.35 : this.currentMode === 'daily' ? 1.15 : 1.0) *
+      mutSpeedMult *
+      swarmSpdMult;
 
     if (!this.save.discoveredEnemies.includes(type)) {
       this.save.discoveredEnemies.push(type);
@@ -2448,12 +2824,27 @@ export class StriderfallEngine {
     const color = kind === 'heal' ? 0x4ade80 : kind === 'damage' ? 0xf97316 : 0x38bdf8;
     const { group, crystal, ring } = buildShrineModel(color);
     group.position.set(x, getTerrainHeightAt(x, z, this.currentMapId), z);
+    const fillDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(4.1, 32),
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.28,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    fillDisc.rotation.x = -Math.PI * 0.5;
+    fillDisc.position.y = 0.12;
+    fillDisc.scale.setScalar(0.02);
+    group.add(fillDisc);
     this.entityGroup.add(group);
     this.shrines.push({
       id: `shrine_${this.enemyUid++}`,
       group,
       crystal,
       ring,
+      fillDisc,
       x,
       z,
       kind,
@@ -2732,12 +3123,12 @@ export class StriderfallEngine {
       this.hitstopTimer = 0.08;
       cgHappyTime();
 
-      if (this.currentMode === 'classic' && this.targetTime !== null && this.runTime >= this.targetTime * 0.85) {
-        this.finishRun(true);
-        return;
+      if (!this.finalSwarmActive && this.currentMode !== 'boss_rush') {
+        this.spawnArtifact(e.x + 1.2, e.z - 0.8, pickRandomArtifact());
+        this.startFinalSwarm('boss');
       } else {
         this.spawnArtifact(e.x + 1.2, e.z - 0.8, pickRandomArtifact());
-        this.showBanner('Mid-Run Boss Defeated!', 'Bonus chest & artifact dropped — Final Boss awaits!', '#fbbf24');
+        this.showBanner('Boss Defeated!', 'Bonus chest & artifact dropped!', '#fbbf24');
       }
     } else if (e.type === 'elite' || e.type === 'miniboss') {
       this.spawnChest(e.x, e.z);
@@ -2751,9 +3142,11 @@ export class StriderfallEngine {
     } else {
       this.spawnGem(e.x, e.z, e.xp, 'xp');
       const effLuck = this.getEffectiveLuck();
-      if (Math.random() < 0.22 * effLuck) {
-        this.spawnGem(e.x + 0.4, e.z - 0.3, Math.round(e.gold * this.getEffectiveGoldMult()), 'gold');
-      } else if (Math.random() < 0.018 * effLuck && this.artifacts.length < 3) {
+      // Balanced gold drop rate so early chests (25g+) are reliably affordable
+      if (Math.random() < Math.min(0.85, 0.48 * effLuck)) {
+        const goldVal = Math.max(2, Math.round((e.gold + Math.floor(this.level * 0.45)) * this.getEffectiveGoldMult()));
+        this.spawnGem(e.x + 0.4, e.z - 0.3, goldVal, 'gold');
+      } else if (Math.random() < 0.02 * effLuck && this.artifacts.length < 3) {
         this.spawnArtifact(e.x - 0.3, e.z + 0.35, pickRandomArtifact());
       }
     }
@@ -2836,6 +3229,7 @@ export class StriderfallEngine {
         this.currentCharId
       );
       this.phase = 'levelup';
+      this.releasePointerLock();
       this.emitHud();
     }
   }
@@ -3601,6 +3995,9 @@ export class StriderfallEngine {
   // --- Finish Run & Save ---
   private finishRun(victory: boolean): void {
     this.phase = victory ? 'victory' : 'gameover';
+    this.touchSlide = false;
+    this.isSliding = false;
+    this.releasePointerLock();
     cgGameplayStop();
     sound.setIntensity('menu');
     if (victory) sound.playVictory();
@@ -3634,7 +4031,8 @@ export class StriderfallEngine {
     const mutCoinMult = 1 + getMutatorCoinBonus(Array.from(this.activeMutators));
     const timeCoins = Math.floor(this.runTime * 0.32 * diff.coins);
     const killCoins = Math.floor(this.kills * 0.28 * diff.coins);
-    const totalRunCoins = Math.round((this.coinsEarned + timeCoins + killCoins) * this.stats.goldMult * mutCoinMult);
+    const spentCredit = Math.round(this.coinsSpent * 0.5);
+    const totalRunCoins = Math.round((this.coinsEarned + spentCredit + timeCoins + killCoins) * this.stats.goldMult * mutCoinMult);
 
     let bonusCoins = 0;
     if (victory) bonusCoins += Math.round(120 * diff.coins);
@@ -3727,7 +4125,7 @@ export class StriderfallEngine {
     }
 
     this.hudTimer += dt;
-    if (this.hudTimer >= 0.066 || this.phase === 'levelup') {
+    if (this.hudTimer >= 0.066 || this.phase === 'levelup' || this.phase === 'shrine') {
       this.hudTimer = 0;
       this.emitHud();
     }
@@ -3975,11 +4373,104 @@ export class StriderfallEngine {
     const mapSlow = MAPS[this.currentMapId].slowFactor ?? 1;
     const galeSpd = this.activeArtifactBuffs.has('zephyr_boots') ? 1.38 : 1;
     const slipSpd = this.slipstreamTimer > 0 ? 1.28 : 1;
-    const targetVx = worldDirX * this.stats.moveSpeed * mapSlow * slipSpd * galeSpd;
-    const targetVz = worldDirZ * this.stats.moveSpeed * mapSlow * slipSpd * galeSpd;
-    const accel = this.isGrounded ? (mag > 0.05 ? 17 : 15) : (mag > 0.05 ? 9.5 : 3.2);
-    this.playerVx = THREE.MathUtils.damp(this.playerVx, targetVx, accel, dt);
-    this.playerVz = THREE.MathUtils.damp(this.playerVz, targetVz, accel, dt);
+    const baseRunSpeed = this.stats.moveSpeed * mapSlow * slipSpd * galeSpd;
+    const targetVx = worldDirX * baseRunSpeed;
+    const targetVz = worldDirZ * baseRunSpeed;
+
+    // Ground slide physics (hold Left Shift / Right Shift / mobile Slide): faster downhill & preserves jump momentum
+    const wantsSlide = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSlide;
+    if (this.slideBurstCd > 0) this.slideBurstCd = Math.max(0, this.slideBurstCd - dt);
+    if (this.slideDustTimer > 0) this.slideDustTimer = Math.max(0, this.slideDustTimer - dt);
+
+    const terrainNormal = getTerrainNormalAt(this.playerX, this.playerZ, this.currentMapId);
+    const curHorizSpeed = Math.hypot(this.playerVx, this.playerVz);
+
+    if (wantsSlide && this.isGrounded) {
+      if (!this.isSliding) {
+        this.isSliding = true;
+        this.slideTimer = 0;
+        if (mag > 0.05) {
+          this.slideDirX = worldDirX;
+          this.slideDirZ = worldDirZ;
+        } else if (curHorizSpeed > 0.5) {
+          this.slideDirX = this.playerVx / curHorizSpeed;
+          this.slideDirZ = this.playerVz / curHorizSpeed;
+        } else {
+          this.slideDirX = this.playerFacingX;
+          this.slideDirZ = this.playerFacingZ;
+        }
+        if (this.slideBurstCd <= 0) {
+          this.slideBurstCd = 0.55;
+          const boostSpeed = Math.max(curHorizSpeed + 4.8, baseRunSpeed * 1.32);
+          this.playerVx = this.slideDirX * boostSpeed;
+          this.playerVz = this.slideDirZ * boostSpeed;
+          const gY = getTerrainHeightAt(this.playerX, this.playerZ, this.currentMapId);
+          this.spawnBurst(this.playerX, gY + 0.16, this.playerZ, 0xd8b468, 8, 5.2);
+          this.spawnSlashRing(this.playerX, this.playerZ, 0xd8b468, 0.35, 2.0, 0.85, 0.22, gY + 0.12);
+        }
+      }
+      this.slideTimer += dt;
+
+      // Downhill acceleration from terrain normal (normal.xz points directly downhill!)
+      const slopeAccel = 40.0;
+      this.playerVx += terrainNormal.x * slopeAccel * dt;
+      this.playerVz += terrainNormal.z * slopeAccel * dt;
+
+      // Gentle carving steering with WASD while sliding
+      if (mag > 0.05) {
+        this.playerVx += worldDirX * 14.5 * dt;
+        this.playerVz += worldDirZ * 14.5 * dt;
+      }
+
+      // Low surface drag so flat slides glide nicely & downhill slides rip
+      const slopeDot = terrainNormal.x * (this.playerVx / Math.max(0.01, curHorizSpeed)) + terrainNormal.z * (this.playerVz / Math.max(0.01, curHorizSpeed));
+      const slideDrag = slopeDot > 0.05 ? 0.42 : 1.35;
+      const dampFactor = Math.exp(-slideDrag * dt);
+      this.playerVx *= dampFactor;
+      this.playerVz *= dampFactor;
+
+      // Cap extreme runaway speed
+      const maxSlideSpeed = baseRunSpeed * 2.65;
+      const spAfter = Math.hypot(this.playerVx, this.playerVz);
+      if (spAfter > maxSlideSpeed) {
+        const s = maxSlideSpeed / spAfter;
+        this.playerVx *= s;
+        this.playerVz *= s;
+      }
+
+      if (spAfter > 3.5 && this.slideDustTimer <= 0) {
+        this.slideDustTimer = 0.075;
+        const gY = getTerrainHeightAt(this.playerX, this.playerZ, this.currentMapId);
+        this.spawnBurst(this.playerX, gY + 0.12, this.playerZ, 0xcbd5e1, 3, 2.8);
+      }
+    } else {
+      if (this.isSliding) this.isSliding = false;
+      if (this.isGrounded) {
+        const accel = mag > 0.05 ? 17 : 15;
+        this.playerVx = THREE.MathUtils.damp(this.playerVx, targetVx, accel, dt);
+        this.playerVz = THREE.MathUtils.damp(this.playerVz, targetVz, accel, dt);
+      } else {
+        // Airborne momentum preservation (keeps downhill slide speed into jumps!)
+        if (mag > 0.05) {
+          const desiredSpeed = Math.max(baseRunSpeed, curHorizSpeed);
+          const airBlend = curHorizSpeed > baseRunSpeed * 1.05 ? 3.2 : 9.5;
+          const steerVx = worldDirX * desiredSpeed;
+          const steerVz = worldDirZ * desiredSpeed;
+          this.playerVx = THREE.MathUtils.damp(this.playerVx, steerVx, airBlend, dt);
+          this.playerVz = THREE.MathUtils.damp(this.playerVz, steerVz, airBlend, dt);
+          // Very light air drag above run speed so bunny-hops carry far
+          if (curHorizSpeed > baseRunSpeed * 1.05) {
+            const drag = Math.exp(-0.28 * dt);
+            this.playerVx *= drag;
+            this.playerVz *= drag;
+          }
+        } else {
+          const drag = Math.exp(-0.45 * dt);
+          this.playerVx *= drag;
+          this.playerVz *= drag;
+        }
+      }
+    }
     if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
     this.playerRig.body.scale.x = THREE.MathUtils.damp(this.playerRig.body.scale.x, 1, 14, dt);
     this.playerRig.body.scale.y = THREE.MathUtils.damp(this.playerRig.body.scale.y, 1, 14, dt);
@@ -4090,6 +4581,7 @@ export class StriderfallEngine {
     const isMoving = speedNow > 0.6;
     if (!this.isGrounded) {
       // Airborne hero pose: knees tucked, arms swept back, wings spread!
+      this.playerRig.body.rotation.x = THREE.MathUtils.damp(this.playerRig.body.rotation.x, 0.08, 12, dt);
       this.playerRig.leftLeg.rotation.x = -0.45;
       this.playerRig.rightLeg.rotation.x = 0.38;
       this.playerRig.body.position.y = 0;
@@ -4102,7 +4594,23 @@ export class StriderfallEngine {
           w.rotation.y = (idx === 0 ? -1 : 1) * (0.28 + Math.sin(this.runTime * 18) * 0.32);
         });
       }
+    } else if (this.isSliding) {
+      // Low leaning slide pose (works cleanly with KayKit GLB models attached to rig.body!)
+      this.playerRig.body.rotation.x = THREE.MathUtils.damp(this.playerRig.body.rotation.x, -0.58, 16, dt);
+      this.playerRig.body.position.y = THREE.MathUtils.damp(this.playerRig.body.position.y, -0.22, 16, dt);
+      this.playerRig.leftLeg.rotation.x = 0.85;
+      this.playerRig.rightLeg.rotation.x = -0.25;
+      this.playerRig.cloak.rotation.x = 0.95;
+      if (this.playerRig.leftArm) this.playerRig.leftArm.rotation.x = -0.85;
+      if (this.playerRig.rightArm) this.playerRig.rightArm.rotation.x = -0.55;
+      if (this.playerRig.wings) {
+        this.playerRig.wings.rotation.x = 0.35;
+        this.playerRig.wings.children.forEach((w, idx) => {
+          w.rotation.y = (idx === 0 ? -1 : 1) * 0.35;
+        });
+      }
     } else {
+      this.playerRig.body.rotation.x = THREE.MathUtils.damp(this.playerRig.body.rotation.x, 0, 14, dt);
       this.playerRig.leftLeg.rotation.x = isMoving ? Math.sin(this.walkPhase) * 0.68 : 0;
       this.playerRig.rightLeg.rotation.x = isMoving ? -Math.sin(this.walkPhase) * 0.68 : 0;
       this.playerRig.body.position.y = isMoving ? Math.abs(Math.sin(this.walkPhase)) * 0.12 : Math.sin(this.walkPhase) * 0.035;
@@ -4200,16 +4708,29 @@ export class StriderfallEngine {
     }
     this.animateEnvironment(this.runTime);
 
-    // Smooth camera follow + dramatic run-start drop-in during first 1.2s + velocity lead + shake
-    const introEase = this.runTime < 1.25 ? Math.pow(1 - this.runTime / 1.25, 2) : 0;
-    const camDist = 17.8 + introEase * 6.5;
-    const camBaseY = playerGroundY + this.playerY * 0.35;
-    const camHeight = camBaseY + 14.2 + introEase * 7.5;
-    const desiredCamX = this.playerX + Math.sin(this.cameraYawOffset) * camDist + this.playerVx * 0.14;
-    const desiredCamZ = this.playerZ + Math.cos(this.cameraYawOffset) * camDist + this.playerVz * 0.14;
-    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, desiredCamX, 6.5, dt);
-    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, camHeight, 6.5, dt);
-    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, desiredCamZ, 6.5, dt);
+    // Megabonk-style close third-person over-the-shoulder chase camera (distance ~9, height ~4.5, looking slightly above hero)
+    const introEase = this.runTime < 1.0 ? Math.pow(1 - this.runTime / 1.0, 2) : 0;
+    const pivotY = playerGroundY + this.playerY + 2.0;
+    const orbitRadius = 9.2 + introEase * 5.2;
+    const horizDist = orbitRadius * Math.cos(this.cameraPitch);
+    const desiredCamX = this.playerX + Math.sin(this.cameraYawOffset) * horizDist;
+    const desiredCamZ = this.playerZ + Math.cos(this.cameraYawOffset) * horizDist;
+    const camTerrainY = getTerrainHeightAt(desiredCamX, desiredCamZ, this.currentMapId);
+    const desiredCamY = Math.max(camTerrainY + 1.35, pivotY + Math.sin(this.cameraPitch) * orbitRadius);
+
+    // Subtle speed FOV kick when ripping downhill on a slide
+    const targetFov = this.isSliding && speedNow > baseRunSpeed * 1.15
+      ? Math.min(58, 48 + (speedNow - baseRunSpeed) * 0.9)
+      : 48;
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 8, dt);
+      this.camera.updateProjectionMatrix();
+    }
+
+    const camFollowRate = this.isPointerLocked ? 22 : 14;
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, desiredCamX, camFollowRate, dt);
+    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, desiredCamY, camFollowRate, dt);
+    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, desiredCamZ, camFollowRate, dt);
 
     let sx = 0;
     let sy = 0;
@@ -4219,7 +4740,7 @@ export class StriderfallEngine {
       sy = (Math.random() - 0.5) * magShake;
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 2.2);
     }
-    this.camera.lookAt(this.playerX + sx, playerGroundY + this.playerY * 0.4 + 1.15 + sy, this.playerZ);
+    this.camera.lookAt(this.playerX + sx, pivotY + sy, this.playerZ);
 
     // Keep dramatic slanted moonlight frustum & hero key/rim lights anchored around player elevation
     this.sunLight.position.set(this.playerX + 28, playerGroundY + 26, this.playerZ + 14);
@@ -4229,12 +4750,29 @@ export class StriderfallEngine {
     this.heroRimLight.position.set(this.playerX - 2.8, playerGroundY + this.playerY + 3.2, this.playerZ - 3.4);
     this.heroRimLight.intensity = 10;
 
-    // Classic survival timer victory fallback (if player survives past target and no boss alive)
-    if (this.targetTime !== null && this.runTime >= this.targetTime && !this.enemies.some((e) => Boolean(e.bossId))) {
-      if (this.currentMode === 'classic' && this.bossesDefeated === 0) {
-        this.spawnBoss(MAPS[this.currentMapId].bossId);
-      } else {
-        this.finishRun(true);
+    // Final Swarm scaling & timer expiration -> spawn portal to next map!
+    if (this.finalSwarmActive) {
+      this.finalSwarmTime += dt;
+      const tier = Math.floor(this.finalSwarmTime / 60);
+      if (tier > this.lastSwarmTier) {
+        this.lastSwarmTier = tier;
+        this.triggerFlash('#f43f5e', 0.2);
+        this.showBanner(`FINAL SWARM · Tier ${tier + 1}`, 'Enemies grew stronger! Enter the Portal!', '#f43f5e');
+        sound.playStreak();
+      }
+    } else if (this.targetTime !== null && this.runTime >= this.targetTime) {
+      this.startFinalSwarm('timer');
+    }
+
+    // Animate & check entry into Portal to Next Map
+    if (this.portal) {
+      this.portal.vortex.rotation.z -= dt * 2.2;
+      this.portal.ring.rotation.z += dt * 1.4;
+      this.portal.beam.rotation.y += dt * 0.9;
+      this.portal.vortex.lookAt(this.camera.position.x, this.portal.group.position.y + 2.6, this.camera.position.z);
+      const pd = Math.hypot(this.playerX - this.portal.x, this.playerZ - this.portal.z);
+      if (pd < 2.8) {
+        this.advanceToNextMap();
       }
     }
   }
@@ -4242,26 +4780,28 @@ export class StriderfallEngine {
   private updateSpawners(dt: number): void {
     const minutes = this.runTime / 60;
     const diff = DIFFICULTY_MULT[this.save.selectedDifficulty];
-    const maxEnemies = this.save.settings.graphicsQuality === 'low' ? 85 : 145;
+    const maxEnemies = this.save.settings.graphicsQuality === 'low' ? 85 : this.finalSwarmActive ? 175 : 145;
 
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.enemies.length < maxEnemies) {
-      // Gentle start during first 30 seconds, smoothly ramping into full horde tempo
-      const baseInterval =
-        this.currentMode === 'boss_rush'
-          ? 2.4
-          : this.runTime < 25
-          ? 1.95 - (this.runTime / 25) * 0.45
-          : Math.max(0.32, 1.48 - (minutes - 0.35) * 0.14);
+      // Gentle start during first 30 seconds, ramping hard during Final Swarm
+      const baseInterval = this.finalSwarmActive
+        ? Math.max(0.2, 0.55 - (this.finalSwarmTime / 60) * 0.08)
+        : this.currentMode === 'boss_rush'
+        ? 2.4
+        : this.runTime < 25
+        ? 1.95 - (this.runTime / 25) * 0.45
+        : Math.max(0.32, 1.48 - (minutes - 0.35) * 0.14);
       const swarmMult = this.activeMutators.has('swarm_tide') ? 1.45 : 1.0;
       this.spawnTimer = baseInterval / (diff.spawn * swarmMult);
 
-      const batchSize =
-        this.currentMode === 'boss_rush'
-          ? 2
-          : this.runTime < 20
-          ? 1
-          : Math.min(8, 2 + Math.floor(minutes * 0.85));
+      const batchSize = this.finalSwarmActive
+        ? Math.min(11, 4 + Math.floor(this.finalSwarmTime / 30))
+        : this.currentMode === 'boss_rush'
+        ? 2
+        : this.runTime < 20
+        ? 1
+        : Math.min(8, 2 + Math.floor(minutes * 0.85));
       for (let i = 0; i < batchSize; i++) {
         if (this.enemies.length >= maxEnemies) break;
         this.spawnEnemy(this.rollEnemyType(minutes));
@@ -5038,32 +5578,47 @@ export class StriderfallEngine {
   }
 
   private updateChestsAndShrines(dt: number): void {
+    if (this.chestCantAffordCd > 0) this.chestCantAffordCd = Math.max(0, this.chestCantAffordCd - dt);
+    const chestCost = this.getNextChestCost();
+
     for (let i = this.chests.length - 1; i >= 0; i--) {
       const c = this.chests[i];
       if (!c.opened) {
         const d = Math.hypot(this.playerX - c.x, this.playerZ - c.z);
         c.beam.rotation.y += dt * 1.4;
-        if (d < 2.2) {
-          c.opened = true;
-          this.chestsOpened += 1;
-          this.save.stats.chestsOpened += 1;
-          const bonusGold = Math.round((35 + this.level * 5) * this.stats.goldMult);
-          this.coinsEarned += bonusGold;
-          this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 25);
-          sound.playChest();
-          this.triggerFlash('#fbbf24', 0.22);
-          this.spawnBurst(c.x, 1.0, c.z, 0xfbbf24, 24, 10);
-          this.showBanner('Treasure Found', `+${bonusGold} coins & bonus upgrade`, '#fbbf24');
-          this.levelUpQueue += 1;
-          if (this.phase === 'playing') {
-            this.currentChoices = generateUpgradeChoices(
-              this.activeWeapons,
-              this.stats,
-              this.level,
-              this.banishedKeys,
-              this.currentCharId
-            );
-            this.phase = 'levelup';
+        const canAfford = this.coinsEarned >= chestCost;
+        (c.beam.material as THREE.MeshBasicMaterial).color.setHex(canAfford ? 0xfbbf24 : 0xef4444);
+        if (d < 2.3) {
+          if (canAfford) {
+            c.opened = true;
+            this.coinsEarned -= chestCost;
+            this.coinsSpent += chestCost;
+            this.chestsOpened += 1;
+            this.save.stats.chestsOpened += 1;
+            this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 25);
+            sound.playChest();
+            this.triggerFlash('#fbbf24', 0.22);
+            this.spawnBurst(c.x, getTerrainHeightAt(c.x, c.z, this.currentMapId) + 1.0, c.z, 0xfbbf24, 24, 10);
+            if (Math.random() < 0.35) {
+              this.spawnArtifact(c.x + 1.4, c.z - 0.8, pickRandomArtifact());
+            }
+            this.showBanner('Chest Opened', `-${chestCost}g · Bonus upgrade & +25 HP`, '#fbbf24');
+            this.levelUpQueue += 1;
+            if (this.phase === 'playing') {
+              this.currentChoices = generateUpgradeChoices(
+                this.activeWeapons,
+                this.stats,
+                this.level,
+                this.banishedKeys,
+                this.currentCharId
+              );
+              this.phase = 'levelup';
+              this.releasePointerLock();
+            }
+          } else if (this.chestCantAffordCd <= 0) {
+            this.chestCantAffordCd = 1.8;
+            sound.playError();
+            this.showBanner('Locked Chest', `Need ${chestCost} coins (have ${this.coinsEarned})`, '#f87171');
           }
         }
       } else {
@@ -5077,40 +5632,38 @@ export class StriderfallEngine {
       }
     }
 
+    const chargeDuration = 2.6;
     for (let i = this.shrines.length - 1; i >= 0; i--) {
       const s = this.shrines[i];
       if (s.used) continue;
-      s.crystal.rotation.y += dt * 2.2;
+      s.crystal.rotation.y += dt * (2.2 + (s.progress / chargeDuration) * 4.5);
       s.crystal.position.y = 3.15 + Math.sin(this.runTime * 3 + i) * 0.25;
       const d = Math.hypot(this.playerX - s.x, this.playerZ - s.z);
-      if (d < 3.1) {
-        s.progress += dt;
+      if (d < 4.2) {
+        s.progress = Math.min(chargeDuration, s.progress + dt);
+        const ratio = s.progress / chargeDuration;
         s.ring.scale.setScalar(1 + Math.sin(this.runTime * 12) * 0.06);
-        if (s.progress >= 1.5) {
+        s.fillDisc.scale.setScalar(Math.max(0.02, ratio));
+        if (s.progress >= chargeDuration) {
           s.used = true;
           this.save.stats.shrinesUsed += 1;
           sound.playEvolution();
-          if (s.kind === 'heal') {
-            this.stats.hp = this.stats.maxHp;
-            this.showBanner('Sanctuary Shrine', 'Health fully restored', '#4ade80');
-          } else if (s.kind === 'damage') {
-            this.activeBuff = { label: 'Overcharge (+45% DMG)', remaining: 14, dmgBonus: 0.45 };
-            this.showBanner('Power Shrine', '+45% Damage for 14 seconds', '#f97316');
-          } else {
-            for (const g of this.gems) g.magnetized = true;
-            this.showBanner('Magnet Shrine', 'All XP gems drawn to you', '#38bdf8');
-          }
-          this.spawnBurst(s.x, 2.2, s.z, 0xfef08a, 18, 8);
+          this.spawnBurst(s.x, getTerrainHeightAt(s.x, s.z, this.currentMapId) + 2.2, s.z, 0x7dd3fc, 22, 9);
           this.entityGroup.remove(s.group);
           this.shrines.splice(i, 1);
           if (this.tutorialActive && !this.tutorialObjDone) {
             this.tutorialObjDone = true;
             this.advanceTutorial();
           }
+          // Open 1-of-3 Charge Shrine stat boost modal!
+          this.currentShrineChoices = this.generateShrineChoices();
+          this.phase = 'shrine';
+          this.releasePointerLock();
         }
       } else {
-        s.progress = Math.max(0, s.progress - dt * 0.5);
+        s.progress = Math.max(0, s.progress - dt * 0.45);
         s.ring.scale.setScalar(1);
+        s.fillDisc.scale.setScalar(Math.max(0.02, s.progress / chargeDuration));
       }
     }
   }
@@ -5323,7 +5876,65 @@ export class StriderfallEngine {
       }
     }
 
-    // Off-screen directional indicators for Chests, Shrines, and Boss
+    // World-projected floating labels for chests (gold cost), shrines (charge %), and portal
+    const worldLabels: WorldLabelEvent[] = [];
+    const chestCost = this.getNextChestCost();
+    if (this.phase === 'playing') {
+      for (const c of this.chests) {
+        if (c.opened) continue;
+        const dist = Math.hypot(c.x - this.playerX, c.z - this.playerZ);
+        if (dist > 60) continue;
+        const gy = getTerrainHeightAt(c.x, c.z, this.currentMapId);
+        _proj.set(c.x, gy + 2.75, c.z).project(this.camera);
+        if (_proj.z > 1 || _proj.z < -1) continue;
+        const affordable = this.coinsEarned >= chestCost;
+        worldLabels.push({
+          id: c.id,
+          kind: 'chest',
+          x: (_proj.x * 0.5 + 0.5) * w,
+          y: (-_proj.y * 0.5 + 0.5) * h,
+          text: `${chestCost}g`,
+          affordable,
+          color: affordable ? '#fbbf24' : '#f87171',
+        });
+      }
+      for (const s of this.shrines) {
+        if (s.used) continue;
+        const dist = Math.hypot(s.x - this.playerX, s.z - this.playerZ);
+        if (dist > 60) continue;
+        const gy = getTerrainHeightAt(s.x, s.z, this.currentMapId);
+        _proj.set(s.x, gy + 4.45, s.z).project(this.camera);
+        if (_proj.z > 1 || _proj.z < -1) continue;
+        const pct = Math.min(1, s.progress / 2.6);
+        worldLabels.push({
+          id: s.id,
+          kind: 'shrine',
+          x: (_proj.x * 0.5 + 0.5) * w,
+          y: (-_proj.y * 0.5 + 0.5) * h,
+          text: pct > 0.01 ? `Charging ${Math.round(pct * 100)}%` : 'Charge Shrine',
+          progress: pct,
+          color: '#7dd3fc',
+        });
+      }
+      if (this.portal) {
+        const gy = getTerrainHeightAt(this.portal.x, this.portal.z, this.currentMapId);
+        _proj.set(this.portal.x, gy + 5.75, this.portal.z).project(this.camera);
+        if (_proj.z <= 1 && _proj.z >= -1) {
+          const nextMap = MAPS[this.portal.nextMapId];
+          worldLabels.push({
+            id: 'portal',
+            kind: 'portal',
+            x: (_proj.x * 0.5 + 0.5) * w,
+            y: (-_proj.y * 0.5 + 0.5) * h,
+            text: `PORTAL`,
+            subtext: nextMap.name,
+            color: nextMap.accent,
+          });
+        }
+      }
+    }
+
+    // Off-screen directional indicators for Chests, Shrines, Artifacts, Portal, and Boss
     const indicators: IndicatorEvent[] = [];
     const addInd = (id: string, kind: IndicatorEvent['kind'], wx: number, wz: number, color: string) => {
       _v1.set(wx - this.playerX, 0, wz - this.playerZ);
@@ -5338,6 +5949,7 @@ export class StriderfallEngine {
     for (const c of this.chests) if (!c.opened) addInd(c.id, 'chest', c.x, c.z, '#fbbf24');
     for (const s of this.shrines) if (!s.used) addInd(s.id, 'shrine', s.x, s.z, '#38bdf8');
     for (const a of this.artifacts) addInd(a.id, 'artifact', a.x, a.z, ARTIFACTS[a.kind].color);
+    if (this.portal) addInd('portal', 'portal', this.portal.x, this.portal.z, MAPS[this.portal.nextMapId].accent);
     const boss = this.enemies.find((e) => Boolean(e.bossId));
     if (boss && boss.bossId) addInd('boss', 'boss', boss.x, boss.z, '#f43f5e');
 
@@ -5350,6 +5962,16 @@ export class StriderfallEngine {
       xp: Math.floor(this.xp),
       xpToNext: this.xpToNext,
       level: this.level,
+      stage: this.stage,
+      nextChestCost: chestCost,
+      finalSwarm: this.finalSwarmActive
+        ? {
+            active: true,
+            tier: Math.floor(this.finalSwarmTime / 60) + 1,
+            elapsed: this.finalSwarmTime,
+            nextMapName: this.portal ? MAPS[this.portal.nextMapId].name : this.getNextMapDef().name,
+          }
+        : null,
       timer: this.runTime,
       targetTime: this.targetTime,
       kills: this.kills,
@@ -5388,6 +6010,7 @@ export class StriderfallEngine {
         : null,
       levelUpChoices: this.currentChoices,
       levelUpQueue: this.levelUpQueue,
+      shrineChoices: this.currentShrineChoices,
       rerollsLeft: this.rerollsLeft,
       banishesLeft: this.banishesLeft,
       activeSynergies: this.activeSynergies,
@@ -5405,13 +6028,14 @@ export class StriderfallEngine {
       overdriveActive: this.overdriveTimer > 0 ? Math.ceil(this.overdriveTimer) : 0,
       tutorial: this.getTutorialHud(),
       damageNumbers: projectedDmg,
+      worldLabels,
       indicators,
       muted: sound.isMuted(),
       enemyCount: this.enemies.length,
       killStreak: this.killStreak,
       flash: this.flash ? { id: this.flash.id, color: this.flash.color } : null,
       minimap:
-        this.phase === 'playing' || this.phase === 'paused' || this.phase === 'levelup'
+        this.phase === 'playing' || this.phase === 'paused' || this.phase === 'levelup' || this.phase === 'shrine'
           ? (() => {
               const dots: Array<{ x: number; z: number; kind: 'normal' | 'elite' | 'boss' }> = [];
               let normalCount = 0;
@@ -5436,6 +6060,7 @@ export class StriderfallEngine {
                 chests: this.chests.filter((c) => !c.opened).map((c) => ({ x: c.x, z: c.z })),
                 shrines: this.shrines.filter((s) => !s.used).map((s) => ({ x: s.x, z: s.z })),
                 artifacts: this.artifacts.map((a) => ({ x: a.x, z: a.z, color: ARTIFACTS[a.kind].color })),
+                portal: this.portal ? { x: this.portal.x, z: this.portal.z } : null,
               };
             })()
           : null,
@@ -5452,8 +6077,11 @@ export class StriderfallEngine {
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
     document.removeEventListener('visibilitychange', this.handleVisibility);
+    document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
+    document.removeEventListener('pointerlockerror', this.handlePointerLockError);
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
+    this.releasePointerLock();
     const dom = this.renderer.domElement;
     dom.removeEventListener('contextmenu', this.handleContextMenu);
     dom.removeEventListener('pointerdown', this.handlePointerDown);
