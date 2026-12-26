@@ -15,6 +15,7 @@ import {
   generateUpgradeChoices,
   getDailyChallengeInfo,
   getModeUnlockStatus,
+  getMutatorCoinBonus,
   getXpForNextLevel,
   MAPS,
   MODE_INFO,
@@ -37,7 +38,7 @@ import {
   EnemyMeshBundle,
   PlayerRig,
 } from './models';
-import { createContactShadowTexture, createGroundTexture, createSkyDome } from './textures';
+import { createContactShadowTexture, createGroundPBRMaps, createSkyDome } from './textures';
 import {
   ActiveArtifactBuff,
   ActiveSynergyState,
@@ -52,9 +53,11 @@ import {
   GameModeId,
   GamePhase,
   getArenaRadiusAtAngle,
+  getTerrainHeightAt,
   HudSnapshot,
   IndicatorEvent,
   MapId,
+  MutatorId,
   PLAY_RADIUS,
   PlayerStats,
   RunSummary,
@@ -151,7 +154,9 @@ interface TurretEntity {
 }
 
 interface GemEntity {
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
+  crystal?: THREE.Object3D;
+  halo?: THREE.Mesh;
   x: number;
   z: number;
   value: number;
@@ -263,6 +268,8 @@ export class StriderfallEngine {
   private sunLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
+  private heroKeyLight: THREE.PointLight;
+  private heroRimLight: THREE.PointLight;
   private shadowTex: THREE.CanvasTexture;
 
   private worldGroup = new THREE.Group();
@@ -277,8 +284,11 @@ export class StriderfallEngine {
   private propObstacles: Array<{ x: number; z: number; r: number }> = [];
 
   // Shared geometries & materials for pooling/performance
-  private gemGeo = new THREE.OctahedronGeometry(0.32, 0);
-  private coinGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.1, 6);
+  private gemGeo = new THREE.OctahedronGeometry(0.42, 0);
+  private gemCoreGeo = new THREE.OctahedronGeometry(0.22, 0);
+  private gemHaloGeo = new THREE.RingGeometry(0.42, 0.62, 16);
+  private gemBeamGeo = new THREE.CylinderGeometry(0.05, 0.14, 2.2, 6, 1, true);
+  private coinGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.12, 8);
   private particleGeo = new THREE.BoxGeometry(0.26, 0.26, 0.26);
   private shadowGeo = new THREE.PlaneGeometry(1, 1);
   private shadowMat: THREE.MeshBasicMaterial;
@@ -291,9 +301,12 @@ export class StriderfallEngine {
   private playerRig!: PlayerRig;
   private playerShadow!: THREE.Mesh;
   private dashRing!: THREE.Mesh;
+  private collectRing!: THREE.Mesh;
   private playerX = 0;
+  private playerY = 0;
   private playerZ = 0;
   private playerVx = 0;
+  private playerVy = 0;
   private playerVz = 0;
   private playerFacingX = 0;
   private playerFacingZ = 1;
@@ -304,6 +317,11 @@ export class StriderfallEngine {
   private dashCooldownTimer = 0;
   private dashDirX = 0;
   private dashDirZ = 1;
+  private isGrounded = true;
+  private coyoteTimer = 0;
+  private jumpBufferTimer = 0;
+  private jumpsUsed = 0;
+  private peakAirHeight = 0;
   private walkPhase = 0;
   private swingAnim = 0;
   private bossTookDamage = false;
@@ -364,6 +382,9 @@ export class StriderfallEngine {
   private chestTimer = 42;
   private shrineTimer = 34;
   private artifactTimer = 18;
+  private activeMutators = new Set<MutatorId>();
+  private arenaEventTimer = 68;
+  private arenaEventCount = 0;
   private xpCombo = 0;
   private xpComboTimer = 0;
   private activeBuff: { label: string; remaining: number; dmgBonus: number } | null = null;
@@ -431,7 +452,7 @@ export class StriderfallEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.26;
     this.applyQualitySettings();
 
     const width = Math.max(1, container.clientWidth);
@@ -447,14 +468,14 @@ export class StriderfallEngine {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.5, 280);
+    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.5, 480);
     this.camera.position.set(0, 18, 22);
 
-    this.hemiLight = new THREE.HemisphereLight(0x9bd7ea, 0x364d2d, 1.05);
+    this.hemiLight = new THREE.HemisphereLight(0x425763, 0x101211, 0.68);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff0d2, 2.0);
-    this.sunLight.position.set(22, 34, 18);
+    this.sunLight = new THREE.DirectionalLight(0xcfe2e8, 1.75);
+    this.sunLight.position.set(28, 25, 14);
     this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.width = 1024;
     this.sunLight.shadow.mapSize.height = 1024;
@@ -470,9 +491,18 @@ export class StriderfallEngine {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    this.rimLight = new THREE.DirectionalLight(0x9bd7ff, 0.65);
-    this.rimLight.position.set(-20, 16, -24);
+    this.rimLight = new THREE.DirectionalLight(0x7cb89e, 1.15);
+    this.rimLight.position.set(-22, 14, -26);
     this.scene.add(this.rimLight);
+
+    // Dedicated hero spotlight pair so characters always read crisply over dark biomes
+    this.heroKeyLight = new THREE.PointLight(0xfff4dd, 18, 22, 1.45);
+    this.heroKeyLight.position.set(2.4, 3.6, 3.6);
+    this.scene.add(this.heroKeyLight);
+
+    this.heroRimLight = new THREE.PointLight(0x9be2ff, 11, 18, 1.45);
+    this.heroRimLight.position.set(-2.4, 3.0, -2.8);
+    this.scene.add(this.heroRimLight);
 
     this.scene.add(this.worldGroup);
     this.scene.add(this.entityGroup);
@@ -658,51 +688,57 @@ export class StriderfallEngine {
     }
   }
 
+  public triggerJump(): void {
+    if (this.phase !== 'playing') return;
+    this.jumpBufferTimer = 0.14;
+    this.tryExecuteJump();
+  }
+
   public triggerDash(): void {
-    if (this.phase !== 'playing' || this.dashCooldownTimer > 0 || this.dashTimer > 0) return;
+    this.triggerJump();
+  }
+
+  private tryExecuteJump(): void {
+    if (this.jumpBufferTimer <= 0) return;
+    const maxJumps = Math.max(1, this.stats.maxJumps ?? 1);
+    const canFirstJump = (this.isGrounded || this.coyoteTimer > 0) && this.jumpsUsed === 0 && this.dashCooldownTimer <= 0;
+    const canAirJump = !this.isGrounded && this.coyoteTimer <= 0 && this.jumpsUsed < maxJumps;
+    if (!canFirstJump && !canAirJump) return;
+
+    this.jumpBufferTimer = 0;
+    const isDouble = !canFirstJump;
+    const galeMult = this.activeArtifactBuffs.has('zephyr_boots') ? 1.25 : 1;
+    const jumpForce = (this.stats.jumpForce ?? 15.8) * galeMult * (isDouble ? 0.94 : 1);
+    this.playerVy = jumpForce;
+    this.isGrounded = false;
+    this.coyoteTimer = 0;
+    this.jumpsUsed = isDouble ? this.jumpsUsed + 1 : 1;
+    this.dashTimer = 0.18;
+    this.playerInvuln = Math.max(this.playerInvuln, 0.24);
+    if (!isDouble) {
+      this.dashCooldownTimer = this.stats.dashCooldown * 0.45;
+    }
+
+    // Small forward leap boost in current move direction
     const len = Math.hypot(this.playerVx, this.playerVz);
     if (len > 0.5) {
       this.dashDirX = this.playerVx / len;
       this.dashDirZ = this.playerVz / len;
+      this.playerVx += this.dashDirX * 5.2;
+      this.playerVz += this.dashDirZ * 5.2;
     } else {
       this.dashDirX = this.playerFacingX;
       this.dashDirZ = this.playerFacingZ;
     }
-    const startX = this.playerX;
-    const startZ = this.playerZ;
-    this.dashTimer = 0.2;
-    this.playerInvuln = Math.max(this.playerInvuln, 0.34);
-    this.dashCooldownTimer = this.stats.dashCooldown;
-    sound.playDash();
-    this.spawnBurst(startX, 0.6, startZ, 0x7dd3fc, 12, 6.5);
-    this.shakeIntensity = Math.max(this.shakeIntensity, 0.14);
 
-    // Tutorial step 2 progression
+    const groundY = getTerrainHeightAt(this.playerX, this.playerZ, this.currentMapId);
+    sound.playJump(isDouble);
+    this.spawnBurst(this.playerX, groundY + this.playerY + 0.25, this.playerZ, isDouble ? 0xbae6fd : 0xd8b468, isDouble ? 14 : 10, 6.2);
+    this.spawnSlashRing(this.playerX, this.playerZ, isDouble ? 0x7dd3fc : 0xd8b468, 0.4, isDouble ? 3.2 : 2.6, 1.1, 0.26, groundY + this.playerY + 0.14);
+
     if (this.tutorialActive && !this.tutorialDashed) {
       this.tutorialDashed = true;
       this.advanceTutorial();
-    }
-
-    // Dash Nova: leaving behind a shockwave ring that damages & pushes nearby enemies
-    const novaR = 3.8 * this.stats.areaMult;
-    this.spawnSlashRing(startX, startZ, 0x38bdf8, 0.5, novaR, 1.0, 0.32);
-    let closeEnemyCount = 0;
-    for (let i = this.enemies.length - 1; i >= 0; i--) {
-      const e = this.enemies[i];
-      if (!e) continue;
-      const d = Math.hypot(e.x - startX, e.z - startZ);
-      if (d < 4.5 + e.radius) closeEnemyCount++;
-      if (d <= novaR + e.radius) {
-        this.damageEnemy(e, 20 * this.stats.areaMult, undefined, 4.5, startX, startZ);
-      }
-    }
-
-    // Slipstream Dodge: dashing right past enemies grants a brief speed + haste surge!
-    if (closeEnemyCount > 0 && this.slipstreamTimer <= 0.1) {
-      this.slipstreamTimer = 1.9;
-      this.triggerFlash('#38bdf8', 0.1);
-      this.showBanner('Slipstream Dodge!', '+28% Speed & +25% Haste', '#38bdf8');
-      sound.playWind();
     }
   }
 
@@ -764,8 +800,11 @@ export class StriderfallEngine {
     cgGameplayStop();
     this.playerX = 0;
     this.playerZ = 0;
-    this.playerRig.group.position.set(0, 0, 0);
-    this.playerShadow.position.set(0, 0.04, 0);
+    const baseGroundY = getTerrainHeightAt(0, 0, this.currentMapId);
+    this.playerRig.group.position.set(0, baseGroundY, 0);
+    this.playerShadow.position.set(0, baseGroundY + 0.04, 0);
+    this.dashRing.position.set(0, baseGroundY + 0.06, 0);
+    this.collectRing.position.set(0, baseGroundY + 0.07, 0);
     this.emitHud();
   }
 
@@ -810,8 +849,10 @@ export class StriderfallEngine {
     this.resetStatsForRun();
 
     this.playerX = 0;
+    this.playerY = 0;
     this.playerZ = 0;
     this.playerVx = 0;
+    this.playerVy = 0;
     this.playerVz = 0;
     this.playerFacingX = 0;
     this.playerFacingZ = 1;
@@ -819,6 +860,11 @@ export class StriderfallEngine {
     this.playerInvuln = 1.0;
     this.dashTimer = 0;
     this.dashCooldownTimer = 0;
+    this.isGrounded = true;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
+    this.jumpsUsed = 0;
+    this.peakAirHeight = 0;
     this.bossTookDamage = false;
     this.currentRunRewardedClaimed = false;
 
@@ -875,11 +921,35 @@ export class StriderfallEngine {
       this.stats.areaMult *= 1.2;
     }
 
+    this.activeMutators = new Set<MutatorId>(
+      Array.isArray(this.save.selectedMutators) ? this.save.selectedMutators : []
+    );
+    if (this.activeMutators.has('swarm_tide')) {
+      this.stats.xpMult *= 1.2;
+    }
+    if (this.activeMutators.has('glass_cannon')) {
+      this.stats.damageMult *= 1.35;
+      this.stats.critChance = Math.min(0.95, this.stats.critChance + 0.12);
+    }
+    if (this.activeMutators.has('overclock')) {
+      this.stats.moveSpeed *= 1.18;
+      this.stats.attackSpeedMult *= 1.18;
+    }
+    if (this.activeMutators.has('greed_tax')) {
+      this.stats.luck += 0.3;
+      this.stats.goldMult *= 1.4;
+    }
+    if (this.activeMutators.has('blood_moon')) {
+      this.nextBossTime = Math.max(10, Math.round(this.nextBossTime * 0.75));
+    }
+
     this.spawnTimer = 1.65;
-    this.eliteTimer = this.currentMode === 'boss_rush' ? 35 : 52;
+    this.eliteTimer = (this.currentMode === 'boss_rush' ? 35 : 52) * (this.activeMutators.has('blood_moon') ? 0.75 : 1);
     this.chestTimer = 42;
     this.shrineTimer = 28;
-    this.artifactTimer = 28 + Math.random() * 10;
+    this.artifactTimer = this.activeMutators.has('artifact_storm') ? 14 : 28 + Math.random() * 10;
+    this.arenaEventTimer = 68;
+    this.arenaEventCount = 0;
     this.activeArtifactBuffs.clear();
     this.overdriveCharge = 0;
     this.overdriveTimer = 0;
@@ -946,7 +1016,7 @@ export class StriderfallEngine {
       shieldRegenTimer: 0,
       armor: Math.min(0.65, ch.stats.armor + armLv * 0.03),
       hpRegen: 0.25,
-      moveSpeed: ch.stats.moveSpeed * (1 + spdLv * 0.04),
+      moveSpeed: ch.stats.moveSpeed * (1 + spdLv * 0.06),
       damageMult: ch.stats.damageMult * (1 + dmgLv * 0.06),
       attackSpeedMult: ch.stats.attackSpeedMult,
       critChance: ch.stats.critChance,
@@ -955,7 +1025,7 @@ export class StriderfallEngine {
       areaMult: ch.stats.areaMult,
       rangeMult: 1.0,
       dashCooldown: ch.stats.dashCooldown,
-      pickupRadius: ch.stats.pickupRadius * (1 + pickLv * 0.12),
+      pickupRadius: ch.stats.pickupRadius * (1 + pickLv * 0.18),
       xpMult: ch.stats.xpMult * (1 + xpLv * 0.07),
       luck: 1.0 + luckLv * 0.08,
       goldMult: 1.0 + goldLv * 0.1,
@@ -963,6 +1033,8 @@ export class StriderfallEngine {
       explosiveKills: 0,
       chainReaction: 0,
       curse: 0,
+      jumpForce: ch.stats.jumpForce ?? 15.8,
+      maxJumps: ch.stats.maxJumps ?? 1,
     };
 
     this.activeWeapons = [];
@@ -1021,7 +1093,8 @@ export class StriderfallEngine {
 
   private getEffectivePickupRadius(): number {
     const overdriveBonus = this.overdriveTimer > 0 ? 1.5 : 1;
-    return this.stats.pickupRadius * overdriveBonus;
+    const lodestoneBonus = this.activeArtifactBuffs.has('lodestone_ring') ? 2.3 : 1;
+    return this.stats.pickupRadius * overdriveBonus * lodestoneBonus;
   }
 
   private getEffectiveXpMult(): number {
@@ -1035,7 +1108,9 @@ export class StriderfallEngine {
   }
 
   private getEffectiveGoldMult(): number {
-    return this.stats.goldMult * (this.activeArtifactBuffs.has('golden_clover') ? 1.35 : 1);
+    const mutBonus = 1 + getMutatorCoinBonus(Array.from(this.activeMutators));
+    const bloodBonus = this.activeMutators.has('blood_moon') ? 1.25 : 1;
+    return this.stats.goldMult * (this.activeArtifactBuffs.has('golden_clover') ? 1.35 : 1) * mutBonus * bloodBonus;
   }
 
   private advanceTutorial(): void {
@@ -1083,8 +1158,8 @@ export class StriderfallEngine {
       return {
         step: 2,
         totalSteps: 5,
-        title: 'Dash through danger',
-        description: 'Press Space to dash with a shockwave burst & invulnerability.',
+        title: 'Jump over danger',
+        description: 'Press Space to leap over swarms & trigger a slam shockwave on landing.',
         progress: this.tutorialDashed ? 1 : 0,
         target: 1,
         actionKey: 'Space',
@@ -1229,12 +1304,20 @@ export class StriderfallEngine {
           this.stats.shield = this.stats.maxShield;
           break;
         case 'speed':
-          this.stats.moveSpeed *= 1 + 0.08 * m;
-          this.stats.dashCooldown = Math.max(0.75, this.stats.dashCooldown * (1 - 0.08 * m));
+          this.stats.moveSpeed *= 1 + 0.1 * m;
+          this.stats.dashCooldown = Math.max(0.55, this.stats.dashCooldown * (1 - 0.08 * m));
+          break;
+        case 'magnet':
+          this.stats.pickupRadius *= 1 + 0.42 * m;
+          this.stats.moveSpeed *= 1 + 0.06 * m;
+          break;
+        case 'leap':
+          this.stats.maxJumps = (this.stats.maxJumps ?? 1) + 1;
+          this.stats.jumpForce = (this.stats.jumpForce ?? 15.8) * (1 + 0.12 * m);
           break;
         case 'xp':
           this.stats.xpMult *= 1 + 0.14 * m;
-          this.stats.pickupRadius *= 1 + 0.18 * m;
+          this.stats.pickupRadius *= 1 + 0.24 * m;
           break;
         case 'luck':
           this.stats.luck += 0.12 * m;
@@ -1342,6 +1425,8 @@ export class StriderfallEngine {
           if (!m) continue;
           const std = m as THREE.MeshStandardMaterial;
           if (std.map) std.map.dispose();
+          if (std.bumpMap) std.bumpMap.dispose();
+          if (std.roughnessMap) std.roughnessMap.dispose();
           m.dispose();
         }
       }
@@ -1367,40 +1452,130 @@ export class StriderfallEngine {
     this.scene.fog = new THREE.FogExp2(map.fogColor, map.fogDensity);
     this.hemiLight.color.setHex(map.hemiSky);
     this.hemiLight.groundColor.setHex(map.hemiGround);
-    this.hemiLight.intensity = map.hemiIntensity;
+    this.hemiLight.intensity = Math.max(0.92, map.hemiIntensity + 0.24);
     this.sunLight.color.setHex(map.sunColor);
-    this.sunLight.intensity = map.sunIntensity;
+    this.sunLight.intensity = map.sunIntensity + 0.35;
+    // Dramatic low rim light so characters, robots, bosses & silhouettes separate crisply from shadowy fog
+    this.rimLight.color.setHex(
+      mapId === 'volcanic_wasteland'
+        ? 0xf07a3c
+        : mapId === 'corrupted_void'
+        ? 0xb598e6
+        : mapId === 'frozen_abyss'
+        ? 0xa4c8e6
+        : 0x8ccab4
+    );
+    this.rimLight.intensity = 1.45;
 
-    // Stylized sky gradient dome for richer atmosphere
+    // Surreal 4-stop twilight sky dome
     this.skyDome = createSkyDome(map);
     this.worldGroup.add(this.skyDome);
 
+    // Iconic shadowed Eclipse hung high on the horizon (Dark Souls 3 / Control surreal focal point)
+    const celestialColor =
+      mapId === 'volcanic_wasteland'
+        ? 0xd9682e
+        : mapId === 'corrupted_void'
+        ? 0xb89de8
+        : mapId === 'frozen_abyss'
+        ? 0xbad5ea
+        : 0xb7cfc4;
+    const celestial = new THREE.Group();
+    celestial.position.set(-68, 62, -122);
+    celestial.lookAt(0, 0, 0);
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(18, 32),
+      new THREE.MeshBasicMaterial({ color: celestialColor, fog: false })
+    );
+    celestial.add(disc);
+    const halo = new THREE.Mesh(
+      new THREE.RingGeometry(20, 29, 36),
+      new THREE.MeshBasicMaterial({
+        color: celestialColor,
+        transparent: true,
+        opacity: 0.16,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+    celestial.add(halo);
+    const eclipse = new THREE.Mesh(
+      new THREE.CircleGeometry(14.8, 30),
+      new THREE.MeshBasicMaterial({ color: 0x050408, fog: false })
+    );
+    eclipse.position.z = 0.25;
+    celestial.add(eclipse);
+    this.worldGroup.add(celestial);
+
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    const groundTex = createGroundTexture(map, maxAniso);
-    const groundGeo = new THREE.CircleGeometry(ARENA_OUTER_RADIUS, 48);
+    const groundMaps = createGroundPBRMaps(map, maxAniso);
+    groundMaps.albedo.repeat.set(28, 28);
+    groundMaps.bump.repeat.set(28, 28);
+    groundMaps.roughness.repeat.set(28, 28);
+    const groundSize = ARENA_OUTER_RADIUS * 2;
+    const groundGeo = new THREE.PlaneGeometry(groundSize, groundSize, 112, 112);
     groundGeo.rotateX(-Math.PI * 0.5);
+    const posAttr = groundGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < posAttr.count; i++) {
+      const vx = posAttr.getX(i);
+      const vz = posAttr.getZ(i);
+      posAttr.setY(i, getTerrainHeightAt(vx, vz, mapId));
+    }
+    posAttr.needsUpdate = true;
+    groundGeo.computeVertexNormals();
     const groundMat = new THREE.MeshStandardMaterial({
-      map: groundTex,
-      roughness: mapId === 'frozen_abyss' ? 0.52 : 0.92,
-      metalness: mapId === 'frozen_abyss' ? 0.08 : 0.02,
+      map: groundMaps.albedo,
+      bumpMap: groundMaps.bump,
+      bumpScale: mapId === 'frozen_abyss' ? 0.28 : 0.48,
+      roughnessMap: groundMaps.roughness,
+      roughness: mapId === 'frozen_abyss' ? 0.72 : 0.96,
+      metalness: mapId === 'frozen_abyss' ? 0.14 : 0.08,
     });
     const ground = new THREE.Mesh(groundGeo, groundMat);
     ground.receiveShadow = true;
     this.worldGroup.add(ground);
 
-    // Subtle concentric arena ring landmarks so the player always reads space & boundaries
+    // Weathered dark obsidian/slate central spawn plaza & carved stone collar landmark
+    const plazaMat = new THREE.MeshStandardMaterial({
+      color:
+        mapId === 'forgotten_forest'
+          ? 0x262d2a
+          : mapId === 'volcanic_wasteland'
+          ? 0x1e1817
+          : mapId === 'corrupted_void'
+          ? 0x1c1528
+          : 0x2f3e4b,
+      roughness: 0.52,
+      metalness: 0.18,
+      flatShading: true,
+    });
+    const plazaBase = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 6.2, 0.12, 12), plazaMat);
+    plazaBase.position.y = 0.01;
+    plazaBase.receiveShadow = true;
+    this.worldGroup.add(plazaBase);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 0.72), plazaMat);
+      slab.position.set(Math.cos(a) * 6.05, 0.04, Math.sin(a) * 6.05);
+      slab.rotation.y = -a + Math.PI * 0.5;
+      slab.receiveShadow = true;
+      this.worldGroup.add(slab);
+    }
+
+    // Restrained spectral ritual circle marking the player's starting altar
     const centerRing = new THREE.Mesh(
-      new THREE.RingGeometry(7.2, 7.65, 42),
+      new THREE.RingGeometry(7.2, 7.55, 48),
       new THREE.MeshBasicMaterial({
         color: map.accentHex,
         transparent: true,
-        opacity: 0.25,
+        opacity: 0.32,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
     centerRing.rotation.x = -Math.PI * 0.5;
-    centerRing.position.y = 0.03;
+    centerRing.position.y = 0.04;
     this.worldGroup.add(centerRing);
 
     // Irregular glowing arena border ribbon matching getArenaRadiusAtAngle exactly
@@ -1415,12 +1590,16 @@ export class StriderfallEngine {
       const cos = Math.cos(a);
       const sin = Math.sin(a);
       const vi = i * 6;
-      ribbonVerts[vi] = cos * rIn;
-      ribbonVerts[vi + 1] = 0.06;
-      ribbonVerts[vi + 2] = sin * rIn;
-      ribbonVerts[vi + 3] = cos * rOut;
-      ribbonVerts[vi + 4] = 0.06;
-      ribbonVerts[vi + 5] = sin * rOut;
+      const ix = cos * rIn;
+      const iz = sin * rIn;
+      const ox = cos * rOut;
+      const oz = sin * rOut;
+      ribbonVerts[vi] = ix;
+      ribbonVerts[vi + 1] = getTerrainHeightAt(ix, iz, mapId) + 0.14;
+      ribbonVerts[vi + 2] = iz;
+      ribbonVerts[vi + 3] = ox;
+      ribbonVerts[vi + 4] = getTerrainHeightAt(ox, oz, mapId) + 0.14;
+      ribbonVerts[vi + 5] = oz;
       if (i < segs) {
         const b = i * 2;
         ribbonIndices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
@@ -1446,22 +1625,25 @@ export class StriderfallEngine {
     const wallGeo = new THREE.DodecahedronGeometry(3.2, 0);
     const wallColor =
       mapId === 'forgotten_forest'
-        ? 0x4d5d4a
+        ? 0x1c2421
         : mapId === 'volcanic_wasteland'
-        ? 0x2b1b18
+        ? 0x171110
         : mapId === 'corrupted_void'
-        ? 0x23133b
-        : 0x6f9cb8;
+        ? 0x160f24
+        : 0x263544;
     const wallMat = new THREE.MeshStandardMaterial({
       color: wallColor,
-      roughness: 0.92,
+      roughness: 0.78,
+      metalness: 0.14,
       flatShading: true,
     });
     const wallInst = new THREE.InstancedMesh(wallGeo, wallMat, wallCount);
     for (let i = 0; i < wallCount; i++) {
       const a = (i / wallCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.04;
       const r = getArenaRadiusAtAngle(a, mapId) + 3.8 + Math.random() * 1.8;
-      _dummy.position.set(Math.cos(a) * r, 0.8 + Math.random() * 1.2, Math.sin(a) * r);
+      const wx = Math.cos(a) * r;
+      const wz = Math.sin(a) * r;
+      _dummy.position.set(wx, getTerrainHeightAt(wx, wz, mapId) + 0.8 + Math.random() * 1.2, wz);
       _dummy.rotation.set(Math.random() * 0.5, a + Math.random(), Math.random() * 0.4);
       _dummy.scale.set(1.4 + Math.random() * 0.9, 0.9 + Math.random() * 0.9, 1.1 + Math.random() * 0.6);
       _dummy.updateMatrix();
@@ -1478,7 +1660,9 @@ export class StriderfallEngine {
       const rim = getArenaRadiusAtAngle(a, mapId);
       const dist = rim + 6.5 + Math.random() * 18.0;
       const prop = buildTreeProp(mapId, 1.1 + Math.random() * 0.95, i);
-      prop.position.set(Math.cos(a) * dist, 0, Math.sin(a) * dist);
+      const px = Math.cos(a) * dist;
+      const pz = Math.sin(a) * dist;
+      prop.position.set(px, getTerrainHeightAt(px, pz, mapId) - 0.12, pz);
       prop.rotation.y = Math.random() * Math.PI * 2;
       this.worldGroup.add(prop);
     }
@@ -1488,7 +1672,9 @@ export class StriderfallEngine {
       const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
       const dist = getArenaRadiusAtAngle(a, mapId) + 1.8;
       const arch = buildBiomeArch(mapId);
-      arch.position.set(Math.cos(a) * dist, 0, Math.sin(a) * dist);
+      const ax = Math.cos(a) * dist;
+      const az = Math.sin(a) * dist;
+      arch.position.set(ax, getTerrainHeightAt(ax, az, mapId) - 0.15, az);
       arch.rotation.y = -a + Math.PI * 0.5;
       this.worldGroup.add(arch);
     }
@@ -1509,7 +1695,7 @@ export class StriderfallEngine {
       const x = Math.cos(a) * dist;
       const z = Math.sin(a) * dist;
       const pillar = buildRuinPillar(mapId);
-      pillar.position.set(x, 0, z);
+      pillar.position.set(x, getTerrainHeightAt(x, z, mapId) - 0.1, z);
       pillar.rotation.y = -a;
       this.worldGroup.add(pillar);
       this.propObstacles.push({ x, z, r: 1.4 });
@@ -1526,7 +1712,7 @@ export class StriderfallEngine {
       if (!canPlaceObstacle(x, z, 9.8)) continue;
       const scale = 0.85 + Math.random() * 0.45;
       const tree = buildTreeProp(mapId, scale, placedTrees);
-      tree.position.set(x, 0, z);
+      tree.position.set(x, getTerrainHeightAt(x, z, mapId) - 0.15, z);
       tree.rotation.y = Math.random() * Math.PI * 2;
       this.worldGroup.add(tree);
       this.propObstacles.push({ x, z, r: 1.1 * scale });
@@ -1544,7 +1730,7 @@ export class StriderfallEngine {
       if (!canPlaceObstacle(x, z, 9.0)) continue;
       const scale = 0.82 + Math.random() * 0.46;
       const rock = buildRockCluster(mapId, scale);
-      rock.position.set(x, 0, z);
+      rock.position.set(x, getTerrainHeightAt(x, z, mapId) - 0.12, z);
       rock.rotation.y = Math.random() * Math.PI * 2;
       this.worldGroup.add(rock);
       this.propObstacles.push({ x, z, r: 1.25 * scale });
@@ -1559,23 +1745,94 @@ export class StriderfallEngine {
       const x = Math.cos(a) * dist;
       const z = Math.sin(a) * dist;
       const detail = buildBiomeDetail(mapId, i);
-      detail.position.set(x, 0, z);
+      detail.position.set(x, getTerrainHeightAt(x, z, mapId) - 0.05, z);
       detail.rotation.y = Math.random() * Math.PI * 2;
       const s = 0.85 + Math.random() * 0.55;
       detail.scale.setScalar(s);
       this.worldGroup.add(detail);
     }
 
+    // Grounded environmental storytelling debris (fallen mossy logs, cracked basalt slabs, frost arches, void fragments)
+    const debrisMat = new THREE.MeshStandardMaterial({
+      color:
+        mapId === 'forgotten_forest'
+          ? 0x5c422c
+          : mapId === 'volcanic_wasteland'
+          ? 0x2b1e1c
+          : mapId === 'corrupted_void'
+          ? 0x231438
+          : 0x7ba7c4,
+      roughness: mapId === 'frozen_abyss' ? 0.42 : 0.92,
+      flatShading: true,
+    });
+    const debrisAccentMat = new THREE.MeshStandardMaterial({
+      color: map.accentHex,
+      emissive: map.accentHex,
+      emissiveIntensity: 0.35,
+      roughness: 0.45,
+      flatShading: true,
+    });
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + 0.18;
+      const rim = getArenaRadiusAtAngle(a, mapId);
+      const dist = 12 + (i % 3) * 10 + Math.random() * Math.max(4, rim * 0.16);
+      const x = Math.cos(a) * dist;
+      const z = Math.sin(a) * dist;
+      const g = new THREE.Group();
+      if (mapId === 'forgotten_forest') {
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 2.8, 6), debrisMat);
+        log.rotation.z = Math.PI * 0.5;
+        log.position.y = 0.24;
+        log.castShadow = true;
+        g.add(log);
+        const moss = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 0.14, 0.55),
+          new THREE.MeshStandardMaterial({ color: 0x4d8a3f, roughness: 0.9, flatShading: true })
+        );
+        moss.position.set(0.25, 0.52, 0);
+        g.add(moss);
+      } else if (mapId === 'volcanic_wasteland') {
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.34, 1.35), debrisMat);
+        slab.position.y = 0.12;
+        slab.rotation.z = 0.14;
+        slab.receiveShadow = true;
+        g.add(slab);
+        const ember = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), debrisAccentMat);
+        ember.position.set(0.4, 0.32, 0);
+        g.add(ember);
+      } else if (mapId === 'frozen_abyss') {
+        const shard = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.28, 1.05), debrisMat);
+        shard.position.y = 0.14;
+        shard.rotation.x = 0.18;
+        g.add(shard);
+        const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.95, 5), debrisAccentMat);
+        crystal.position.set(-0.5, 0.45, 0.1);
+        crystal.rotation.z = 0.35;
+        g.add(crystal);
+      } else {
+        const tile = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.22, 1.85), debrisMat);
+        tile.position.y = 0.08;
+        tile.rotation.y = 0.35;
+        g.add(tile);
+        const rune = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.16), debrisAccentMat);
+        rune.position.set(0, 0.2, 0);
+        g.add(rune);
+      }
+      g.position.set(x, getTerrainHeightAt(x, z, mapId) - 0.04, z);
+      g.rotation.y = Math.random() * Math.PI * 2;
+      this.worldGroup.add(g);
+    }
+
     // Distant jagged mountain/ridge horizon silhouette
-    const ridgeGeo = new THREE.ConeGeometry(22, 34, 5);
+    const ridgeGeo = new THREE.ConeGeometry(22, 38, 5);
     const ridgeColor =
       mapId === 'forgotten_forest'
-        ? 0x3b584d
+        ? 0x141e1c
         : mapId === 'volcanic_wasteland'
-        ? 0x261a19
+        ? 0x130c0b
         : mapId === 'corrupted_void'
-        ? 0x1e1135
-        : 0x6f96b0;
+        ? 0x0f091b
+        : 0x1c2a38;
     const ridgeMat = new THREE.MeshStandardMaterial({
       color: ridgeColor,
       roughness: 0.95,
@@ -1585,8 +1842,10 @@ export class StriderfallEngine {
     const dummy = new THREE.Object3D();
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2;
-      const dist = 128 + Math.random() * 24;
-      dummy.position.set(Math.cos(a) * dist, 11, Math.sin(a) * dist);
+      const dist = 185 + Math.random() * 38;
+      const rx = Math.cos(a) * dist;
+      const rz = Math.sin(a) * dist;
+      dummy.position.set(rx, getTerrainHeightAt(rx, rz, mapId) + 12, rz);
       dummy.rotation.y = Math.random() * Math.PI;
       dummy.scale.set(0.85 + Math.random() * 0.7, 0.7 + Math.random() * 0.9, 0.85 + Math.random() * 0.6);
       dummy.updateMatrix();
@@ -1594,6 +1853,74 @@ export class StriderfallEngine {
     }
     ridgeInst.computeBoundingSphere();
     this.worldGroup.add(ridgeInst);
+
+    // Surreal Control/Elden-Ring hovering brutalist monolith slabs ringing the mist horizon
+    const monoMat = new THREE.MeshStandardMaterial({
+      color: mapId === 'frozen_abyss' ? 0x263442 : mapId === 'volcanic_wasteland' ? 0x181110 : 0x14111c,
+      roughness: 0.52,
+      metalness: 0.28,
+      flatShading: true,
+    });
+    const monoGlowMat = new THREE.MeshBasicMaterial({
+      color: map.accentHex,
+      transparent: true,
+      opacity: 0.55,
+    });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.14;
+      const rim = getArenaRadiusAtAngle(a, mapId);
+      const dist = rim + 14 + (i % 3) * 14;
+      const monoGroup = new THREE.Group();
+      const h = 11 + (i % 4) * 5.5;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(2.6 + (i % 2) * 1.2, h, 1.4), monoMat);
+      monoGroup.add(slab);
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.18, h * 0.72, 1.5), monoGlowMat);
+      monoGroup.add(seam);
+      const mx = Math.cos(a) * dist;
+      const mz = Math.sin(a) * dist;
+      const baseY = getTerrainHeightAt(mx, mz, mapId) + 10.5 + (i % 3) * 4.5;
+      monoGroup.position.set(mx, baseY, mz);
+      monoGroup.rotation.set((i % 2 ? 0.08 : -0.06), -a + Math.PI * 0.5, (i % 3 - 1) * 0.07);
+      this.worldGroup.add(monoGroup);
+      this.floatingProps.push({ obj: monoGroup, baseY, phase: i * 1.15, speed: 0.42 + (i % 3) * 0.12 });
+    }
+
+    // Eerie lantern braziers punctuating the shadowed inner clearing with warm/spectral glow
+    const brazierIron = new THREE.MeshStandardMaterial({ color: 0x18181f, roughness: 0.42, metalness: 0.78 });
+    const brazierFlame = new THREE.MeshBasicMaterial({
+      color: mapId === 'forgotten_forest' ? 0xeab308 : map.accentHex,
+    });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.52;
+      const dist = 12.2;
+      const br = new THREE.Group();
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, 1.85, 6), brazierIron);
+      stand.position.y = 0.92;
+      br.add(stand);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.25, 0.32, 6), brazierIron);
+      bowl.position.y = 1.9;
+      br.add(bowl);
+      const ember = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), brazierFlame);
+      ember.position.y = 2.28;
+      br.add(ember);
+      const pool = new THREE.Mesh(
+        new THREE.CircleGeometry(1.75, 16),
+        new THREE.MeshBasicMaterial({
+          color: mapId === 'forgotten_forest' ? 0xeab308 : map.accentHex,
+          transparent: true,
+          opacity: 0.1,
+          depthWrite: false,
+        })
+      );
+      pool.rotation.x = -Math.PI * 0.5;
+      pool.position.y = 0.03;
+      br.add(pool);
+      const bx = Math.cos(a) * dist;
+      const bz = Math.sin(a) * dist;
+      br.position.set(bx, getTerrainHeightAt(bx, bz, mapId), bz);
+      this.worldGroup.add(br);
+      this.floatingProps.push({ obj: ember, baseY: 2.28, phase: i * 1.4, speed: 3.4 });
+    }
 
     // Biome-specific ground hazards (Volcanic lava vents)
     if (map.hasLavaHazards) {
@@ -1612,7 +1939,7 @@ export class StriderfallEngine {
           })
         );
         mesh.rotation.x = -Math.PI * 0.5;
-        mesh.position.set(x, 0.05, z);
+        mesh.position.set(x, getTerrainHeightAt(x, z, mapId) + 0.08, z);
         this.worldGroup.add(mesh);
         this.lavaPatches.push({ x, z, radius: r, mesh, pulseOffset: i * 1.3 });
       }
@@ -1628,7 +1955,9 @@ export class StriderfallEngine {
       const a = Math.random() * Math.PI * 2;
       const rim = getArenaRadiusAtAngle(a, mapId);
       const dist = 8 + Math.random() * Math.max(10, rim - 11);
-      dummy.position.set(Math.cos(a) * dist, 0.14, Math.sin(a) * dist);
+      const dx = Math.cos(a) * dist;
+      const dz = Math.sin(a) * dist;
+      dummy.position.set(dx, getTerrainHeightAt(dx, dz, mapId) + 0.12, dz);
       dummy.rotation.set(Math.random(), Math.random(), Math.random());
       const s = 0.5 + Math.random() * 0.85;
       dummy.scale.set(s * 1.2, s * 0.52, s);
@@ -1684,7 +2013,7 @@ export class StriderfallEngine {
       const ry = Math.random() * Math.PI * 2;
       const phase = Math.random() * Math.PI * 2;
       this.grassBases.push({ x: tx, z: tz, s, ry, phase });
-      dummy.position.set(tx, 0, tz);
+      dummy.position.set(tx, getTerrainHeightAt(tx, tz, mapId), tz);
       dummy.rotation.set(0, ry, 0);
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
@@ -1712,7 +2041,9 @@ export class StriderfallEngine {
     for (let i = 0; i < floatCount; i++) {
       const a = (i / floatCount) * Math.PI * 2 + 0.25;
       const dist = mapId === 'corrupted_void' ? 16 + (i % 3) * 12 : PLAY_RADIUS - 3 + (i % 2) * 5;
-      const baseY = mapId === 'corrupted_void' ? 2.6 + (i % 3) * 1.1 : 1.4 + (i % 2) * 0.9;
+      const fx = Math.cos(a) * dist;
+      const fz = Math.sin(a) * dist;
+      const baseY = getTerrainHeightAt(fx, fz, mapId) + (mapId === 'corrupted_void' ? 2.8 + (i % 3) * 1.1 : 1.6 + (i % 2) * 0.9);
       const fColor =
         mapId === 'forgotten_forest'
           ? 0xa3e635
@@ -1768,31 +2099,51 @@ export class StriderfallEngine {
     if (this.playerRig) this.scene.remove(this.playerRig.group);
     if (this.playerShadow) this.scene.remove(this.playerShadow);
     if (this.dashRing) this.scene.remove(this.dashRing);
+    if (this.collectRing) this.scene.remove(this.collectRing);
 
     const ch = CHARACTERS[charId];
+    const groundY = getTerrainHeightAt(this.playerX, this.playerZ, this.currentMapId);
     this.playerRig = buildPlayerModel(ch);
-    this.playerRig.group.position.set(this.playerX, 0, this.playerZ);
+    this.playerRig.group.position.set(this.playerX, groundY, this.playerZ);
     this.scene.add(this.playerRig.group);
 
     this.playerShadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
     this.playerShadow.rotation.x = -Math.PI * 0.5;
-    this.playerShadow.scale.set(2.1, 2.1, 1);
-    this.playerShadow.position.set(this.playerX, 0.04, this.playerZ);
+    this.playerShadow.scale.set(2.4, 2.4, 1);
+    this.playerShadow.position.set(this.playerX, groundY + 0.04, this.playerZ);
     this.scene.add(this.playerShadow);
 
     this.dashRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.15, 1.32, 24),
+      new THREE.RingGeometry(1.25, 1.44, 28),
       new THREE.MeshBasicMaterial({
         color: ch.accentHex,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.58,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
     this.dashRing.rotation.x = -Math.PI * 0.5;
-    this.dashRing.position.set(this.playerX, 0.05, this.playerZ);
+    this.dashRing.position.set(this.playerX, groundY + 0.05, this.playerZ);
     this.scene.add(this.dashRing);
+
+    this.collectRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.96, 1.0, 48),
+      new THREE.MeshBasicMaterial({
+        color: 0x60a5fa,
+        transparent: true,
+        opacity: 0.2,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.collectRing.rotation.x = -Math.PI * 0.5;
+    this.collectRing.position.set(this.playerX, groundY + 0.06, this.playerZ);
+    this.scene.add(this.collectRing);
+
+    if (this.heroRimLight) {
+      this.heroRimLight.color.setHex(ch.accentHex);
+    }
   }
 
   private clearEntities(): void {
@@ -1845,18 +2196,22 @@ export class StriderfallEngine {
       }
     }
 
+    const eGroundY = getTerrainHeightAt(x, z, this.currentMapId);
     const bundle = buildEnemyModel(type);
-    bundle.group.position.set(x, 0, z);
+    bundle.group.position.set(x, eGroundY, z);
     this.entityGroup.add(bundle.group);
 
     const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
     shadow.rotation.x = -Math.PI * 0.5;
     shadow.scale.set(def.radius * 2.5, def.radius * 2.5, 1);
-    shadow.position.set(x, 0.03, z);
+    shadow.position.set(x, eGroundY + 0.08, z);
     this.entityGroup.add(shadow);
 
+    const mutHpMult = this.activeMutators.has('artifact_storm') ? 1.2 : 1.0;
+    const mutDmgMult = this.activeMutators.has('greed_tax') ? 1.25 : 1.0;
+    const mutSpeedMult = this.activeMutators.has('overclock') ? 1.22 : 1.0;
     const speedBonus =
-      this.currentMode === 'challenge' ? 1.35 : this.currentMode === 'daily' ? 1.15 : 1.0;
+      (this.currentMode === 'challenge' ? 1.35 : this.currentMode === 'daily' ? 1.15 : 1.0) * mutSpeedMult;
 
     if (!this.save.discoveredEnemies.includes(type)) {
       this.save.discoveredEnemies.push(type);
@@ -1870,10 +2225,10 @@ export class StriderfallEngine {
       vx: 0,
       vz: 0,
       rotY: 0,
-      hp: Math.round(def.baseHp * hpScale),
-      maxHp: Math.round(def.baseHp * hpScale),
+      hp: Math.round(def.baseHp * hpScale * mutHpMult),
+      maxHp: Math.round(def.baseHp * hpScale * mutHpMult),
       speed: def.speed * speedBonus * (0.7 + 0.3 * earlyRamp),
-      damage: Math.round(def.damage * dmgScale),
+      damage: Math.round(def.damage * dmgScale * mutDmgMult),
       radius: def.radius,
       xp: def.xp,
       gold: def.gold,
@@ -1907,14 +2262,15 @@ export class StriderfallEngine {
       z *= maxR / r;
     }
 
+    const bGroundY = getTerrainHeightAt(x, z, this.currentMapId);
     const bundle = buildBossModel(bossId);
-    bundle.group.position.set(x, 0, z);
+    bundle.group.position.set(x, bGroundY, z);
     this.entityGroup.add(bundle.group);
 
     const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
     shadow.rotation.x = -Math.PI * 0.5;
     shadow.scale.set(def.radius * 2.8, def.radius * 2.8, 1);
-    shadow.position.set(x, 0.03, z);
+    shadow.position.set(x, bGroundY + 0.08, z);
     this.entityGroup.add(shadow);
 
     if (!this.save.discoveredBosses.includes(bossId)) {
@@ -1964,33 +2320,105 @@ export class StriderfallEngine {
       g.value += value;
       return;
     }
-    let color = 0x38bdf8;
-    let geo: THREE.BufferGeometry = this.gemGeo;
+
+    const group = new THREE.Group();
+    group.position.set(x, getTerrainHeightAt(x, z, this.currentMapId), z);
+
+    let color = 0x22d3ee; // ultra-readable electric cyan for standard XP
+    let scale = 1.0;
+    let showBeam = false;
     if (kind === 'xp') {
-      color = value >= 40 ? 0xfbbf24 : value >= 14 ? 0xa78bfa : 0x38bdf8;
+      if (value >= 40) {
+        color = 0xfde047; // radiant solar gold for large XP crystals
+        scale = 1.48;
+        showBeam = true;
+      } else if (value >= 14) {
+        color = 0x4ade80; // vivid emerald-lime for medium XP crystals
+        scale = 1.24;
+        showBeam = true;
+      } else {
+        color = 0x22d3ee; // crisp cyan for standard XP crystals
+        scale = 1.05;
+      }
     } else if (kind === 'gold') {
       color = 0xfbbf24;
-      geo = this.coinGeo;
+      scale = 1.15;
     } else if (kind === 'heal') {
       color = 0x4ade80;
+      scale = 1.25;
+      showBeam = true;
     } else {
       color = 0x67e8f9;
+      scale = 1.55;
+      showBeam = true;
     }
+
+    // Ground glow halo ring so drops stand out clearly on grass, snow, lava, and void stone
+    const haloMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: kind === 'xp' ? (value >= 14 ? 0.78 : 0.62) : 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const halo = new THREE.Mesh(this.gemHaloGeo, haloMat);
+    halo.rotation.x = -Math.PI * 0.5;
+    halo.position.y = 0.05;
+    halo.scale.setScalar(scale * 1.1);
+    group.add(halo);
+
+    // Main crystal / coin mesh + luminous white inner core for maximum contrast
+    const crystalGroup = new THREE.Group();
+    crystalGroup.position.y = 0.62;
     const mat = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
-      emissiveIntensity: kind === 'magnet' ? 1.35 : 0.55,
-      roughness: 0.25,
-      metalness: kind === 'gold' ? 0.8 : kind === 'magnet' ? 0.65 : 0.2,
+      emissiveIntensity: kind === 'magnet' ? 1.5 : kind === 'xp' ? 1.15 : 0.85,
+      roughness: 0.18,
+      metalness: kind === 'gold' ? 0.82 : 0.25,
       flatShading: true,
+      transparent: kind === 'xp',
+      opacity: kind === 'xp' ? 0.9 : 1.0,
     });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, 0.45, z);
-    if (kind === 'magnet') mesh.scale.setScalar(1.55);
-    else if (kind === 'xp' && value >= 14) mesh.scale.setScalar(1.25);
-    this.entityGroup.add(mesh);
+    const mesh = new THREE.Mesh(kind === 'gold' ? this.coinGeo : this.gemGeo, mat);
+    if (kind === 'xp') {
+      mesh.scale.set(scale * 0.82, scale * 1.32, scale * 0.82);
+    } else {
+      mesh.scale.setScalar(scale);
+    }
+    crystalGroup.add(mesh);
+
+    if (kind === 'xp' || kind === 'magnet' || kind === 'heal') {
+      const core = new THREE.Mesh(
+        this.gemCoreGeo,
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      core.scale.set(scale * 0.75, scale * 1.1, scale * 0.75);
+      crystalGroup.add(core);
+    }
+    group.add(crystalGroup);
+
+    if (showBeam) {
+      const beam = new THREE.Mesh(
+        this.gemBeamGeo,
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: kind === 'magnet' ? 0.42 : 0.28,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      beam.position.y = 1.15;
+      beam.scale.set(scale * 0.8, 1, scale * 0.8);
+      group.add(beam);
+    }
+
+    this.entityGroup.add(group);
     this.gems.push({
-      mesh,
+      mesh: group,
+      crystal: crystalGroup,
+      halo,
       x,
       z,
       value,
@@ -2002,7 +2430,7 @@ export class StriderfallEngine {
 
   private spawnChest(x: number, z: number): void {
     const { group, lid, beam } = buildChestModel();
-    group.position.set(x, 0, z);
+    group.position.set(x, getTerrainHeightAt(x, z, this.currentMapId), z);
     this.entityGroup.add(group);
     this.chests.push({
       id: `chest_${this.enemyUid++}`,
@@ -2019,7 +2447,7 @@ export class StriderfallEngine {
   private spawnShrine(x: number, z: number, kind: ShrineEntity['kind']): void {
     const color = kind === 'heal' ? 0x4ade80 : kind === 'damage' ? 0xf97316 : 0x38bdf8;
     const { group, crystal, ring } = buildShrineModel(color);
-    group.position.set(x, 0, z);
+    group.position.set(x, getTerrainHeightAt(x, z, this.currentMapId), z);
     this.entityGroup.add(group);
     this.shrines.push({
       id: `shrine_${this.enemyUid++}`,
@@ -2071,7 +2499,7 @@ export class StriderfallEngine {
       })
     );
     mesh.rotation.x = -Math.PI * 0.5;
-    mesh.position.set(x, y, z);
+    mesh.position.set(x, Math.max(y, getTerrainHeightAt(x, z, this.currentMapId) + 0.18), z);
     this.vfxGroup.add(mesh);
     this.slashes.push({ mesh, life, maxLife: life, expandTo, spin: 0 });
   }
@@ -2089,7 +2517,7 @@ export class StriderfallEngine {
     );
     mesh.rotation.x = -Math.PI * 0.5;
     mesh.rotation.z = angle;
-    mesh.position.set(x, 0.95, z);
+    mesh.position.set(x, getTerrainHeightAt(x, z, this.currentMapId) + this.playerY + 0.95, z);
     this.vfxGroup.add(mesh);
     this.slashes.push({ mesh, life, maxLife: life, expandTo: 1.25, spin: 3.5 });
   }
@@ -2347,7 +2775,8 @@ export class StriderfallEngine {
   private damagePlayer(rawDmg: number): void {
     if (this.playerInvuln > 0 || this.phase !== 'playing') return;
     const effArmor = Math.min(0.72, this.stats.armor + (this.isSynergyActive('tech') ? 0.1 : 0));
-    let dmg = Math.max(2, Math.round(rawDmg * (1 - effArmor)));
+    const glassMult = this.activeMutators.has('glass_cannon') ? 1.35 : 1.0;
+    let dmg = Math.max(2, Math.round(rawDmg * glassMult * (1 - effArmor)));
 
     if (this.enemies.some((x) => Boolean(x.bossId))) {
       this.bossTookDamage = true;
@@ -2554,6 +2983,7 @@ export class StriderfallEngine {
       }
 
       case 'toxic_flask': {
+        sound.playFlask();
         const isEvo = w.evolved === 'plague_vortex';
         for (let i = 0; i < count; i++) {
           const t = this.findNearestEnemy(this.playerX, this.playerZ, range);
@@ -3152,7 +3582,7 @@ export class StriderfallEngine {
       })
     );
     mesh.rotation.x = -Math.PI * 0.5;
-    mesh.position.set(x, 0.08, z);
+    mesh.position.set(x, getTerrainHeightAt(x, z, this.currentMapId) + 0.14, z);
     this.vfxGroup.add(mesh);
     this.zones.push({
       mesh,
@@ -3201,9 +3631,10 @@ export class StriderfallEngine {
     this.save.stats.favoriteWeapon = fav;
 
     const diff = DIFFICULTY_MULT[this.save.selectedDifficulty];
+    const mutCoinMult = 1 + getMutatorCoinBonus(Array.from(this.activeMutators));
     const timeCoins = Math.floor(this.runTime * 0.32 * diff.coins);
     const killCoins = Math.floor(this.kills * 0.28 * diff.coins);
-    const totalRunCoins = Math.round((this.coinsEarned + timeCoins + killCoins) * this.stats.goldMult);
+    const totalRunCoins = Math.round((this.coinsEarned + timeCoins + killCoins) * this.stats.goldMult * mutCoinMult);
 
     let bonusCoins = 0;
     if (victory) bonusCoins += Math.round(120 * diff.coins);
@@ -3332,22 +3763,43 @@ export class StriderfallEngine {
   private updateMenuScene(dt: number): void {
     const isHero = this.previewMode === 'hero';
     const isBiome = this.previewMode === 'biome';
-    this.menuOrbitAngle += dt * (isHero ? 0.24 : isBiome ? 0.16 : 0.15);
-    const targetR = isHero ? 6.1 : isBiome ? 34.0 : 16.5;
-    const targetY = isHero ? 2.65 : isBiome ? 17.0 : 8.6;
-    const lookY = isHero ? 1.05 : isBiome ? 1.8 : 1.8;
-    // Shift camera slightly left when previewing hero so the hero sits cleanly on the RIGHT side above the default weapon panel
-    const offsetX = isHero ? -1.4 : 0;
-    const desiredX = Math.sin(this.menuOrbitAngle) * targetR + Math.cos(this.menuOrbitAngle) * offsetX;
-    const desiredZ = Math.cos(this.menuOrbitAngle) * targetR - Math.sin(this.menuOrbitAngle) * offsetX;
-    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, desiredX, 6, dt);
-    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, targetY, 6, dt);
-    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, desiredZ, 6, dt);
-    this.camera.lookAt(
-      Math.cos(this.menuOrbitAngle) * (isHero ? -1.05 : 0),
-      lookY,
-      -Math.sin(this.menuOrbitAngle) * (isHero ? -1.05 : 0)
-    );
+    this.menuOrbitAngle += dt * (isHero ? 0.55 : isBiome ? 0.16 : 0.15);
+
+    const heroGroundY = getTerrainHeightAt(0, 0, this.currentMapId);
+    this.playerRig.group.position.set(0, heroGroundY, 0);
+    this.playerShadow.position.set(0, heroGroundY + 0.04, 0);
+    this.dashRing.position.set(0, heroGroundY + 0.06, 0);
+
+    const targetR = isHero ? 4.65 : isBiome ? 34.0 : 14.5;
+    const targetY = isHero ? heroGroundY + 2.35 : isBiome ? 17.0 : heroGroundY + 7.2;
+    const lookY = isHero ? heroGroundY + 1.38 : isBiome ? 1.8 : heroGroundY + 1.8;
+
+    if (isHero) {
+      // Gently sway in front of the hero so face, sculpted armor & weapon always face the viewer
+      const sway = Math.sin(this.menuOrbitAngle * 0.85) * 0.34;
+      const offsetX = -0.95;
+      const desiredX = Math.sin(sway) * targetR + Math.cos(sway) * offsetX;
+      const desiredZ = Math.cos(sway) * targetR - Math.sin(sway) * offsetX;
+      this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, desiredX, 6, dt);
+      this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, targetY, 6, dt);
+      this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, desiredZ, 6, dt);
+      this.camera.lookAt(offsetX * 0.82, lookY, 0);
+      this.heroKeyLight.position.set(2.2, heroGroundY + 3.4, 3.8);
+      this.heroKeyLight.intensity = 22;
+      this.heroRimLight.position.set(-2.3, heroGroundY + 2.9, -2.5);
+      this.heroRimLight.intensity = 15;
+    } else {
+      const desiredX = Math.sin(this.menuOrbitAngle) * targetR;
+      const desiredZ = Math.cos(this.menuOrbitAngle) * targetR;
+      this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, desiredX, 6, dt);
+      this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, targetY, 6, dt);
+      this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, desiredZ, 6, dt);
+      this.camera.lookAt(0, lookY, 0);
+      this.heroKeyLight.position.set(Math.sin(this.menuOrbitAngle + 0.5) * 3.8, heroGroundY + 4.0, Math.cos(this.menuOrbitAngle + 0.5) * 3.8);
+      this.heroKeyLight.intensity = 16;
+      this.heroRimLight.position.set(-Math.sin(this.menuOrbitAngle) * 3.2, heroGroundY + 3.2, -Math.cos(this.menuOrbitAngle) * 3.2);
+      this.heroRimLight.intensity = 11;
+    }
 
     // Random hero preview actions & default weapon attack animations
     if (isHero) {
@@ -3374,16 +3826,16 @@ export class StriderfallEngine {
         if (!this.previewAttackFired && p > 0.35) {
           this.previewAttackFired = true;
           this.spawnSlashRing(0, 0, wpColor, 1.0, 3.6, 0.9, 0.34);
-          this.spawnBurst(0, 1.1, 1.2, wpColor, 12, 6.5);
+          this.spawnBurst(0, heroGroundY + 1.1, 1.2, wpColor, 12, 6.5);
         }
       } else if (this.previewAction === 'spin' && p < 1) {
-        this.playerRig.group.rotation.y = this.menuOrbitAngle + p * Math.PI * 2;
+        this.playerRig.group.rotation.y = 0.22 + p * Math.PI * 2;
         this.playerRig.weaponPivot.rotation.x = 0.25;
         this.playerRig.body.position.y = Math.sin(p * Math.PI) * 0.28;
         if (!this.previewAttackFired && p > 0.25) {
           this.previewAttackFired = true;
           this.spawnSlashRing(0, 0, wpColor, 0.8, 4.1, 1.0, 0.42);
-          this.spawnBurst(0, 1.0, 0, wpColor, 14, 7.2);
+          this.spawnBurst(0, heroGroundY + 1.0, 0, wpColor, 14, 7.2);
         }
       } else if (this.previewAction === 'leap' && p < 1) {
         this.playerRig.body.position.y = Math.sin(p * Math.PI) * 1.15;
@@ -3393,7 +3845,7 @@ export class StriderfallEngine {
         if (!this.previewAttackFired && p > 0.78) {
           this.previewAttackFired = true;
           this.spawnSlashRing(0, 0, wpColor, 0.6, 4.4, 1.0, 0.4);
-          this.spawnBurst(0, 0.4, 0, wpColor, 16, 8.0);
+          this.spawnBurst(0, heroGroundY + 0.4, 0, wpColor, 16, 8.0);
         }
       } else if (this.previewAction === 'cast' && p < 1) {
         this.playerRig.body.position.y = 0.2 + Math.sin(p * Math.PI) * 0.35;
@@ -3401,18 +3853,18 @@ export class StriderfallEngine {
         this.playerRig.body.scale.setScalar(1 + Math.sin(p * Math.PI) * 0.08);
         if (!this.previewAttackFired && p > 0.4) {
           this.previewAttackFired = true;
-          this.spawnBurst(0, 1.5, 0.4, wpColor, 18, 6.2);
+          this.spawnBurst(0, heroGroundY + 1.5, 0.4, wpColor, 18, 6.2);
           this.spawnSlashRing(0, 0, wpColor, 0.5, 3.2, 1.3, 0.42);
         }
       } else {
-        this.playerRig.body.position.y = Math.sin(this.menuOrbitAngle * 6) * 0.07;
+        this.playerRig.body.position.y = Math.sin(this.menuOrbitAngle * 2.5) * 0.05;
         this.playerRig.body.rotation.y = THREE.MathUtils.damp(this.playerRig.body.rotation.y, 0, 8, dt);
         this.playerRig.body.scale.setScalar(THREE.MathUtils.damp(this.playerRig.body.scale.x, 1, 8, dt));
         this.playerRig.weaponPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.weaponPivot.rotation.x, 0, 8, dt);
         this.playerRig.weaponPivot.rotation.y = THREE.MathUtils.damp(this.playerRig.weaponPivot.rotation.y, 0, 8, dt);
         this.playerRig.leftLeg.rotation.x = THREE.MathUtils.damp(this.playerRig.leftLeg.rotation.x, 0, 8, dt);
         this.playerRig.rightLeg.rotation.x = THREE.MathUtils.damp(this.playerRig.rightLeg.rotation.x, 0, 8, dt);
-        this.playerRig.group.rotation.y = THREE.MathUtils.damp(this.playerRig.group.rotation.y, 0.25, 4, dt);
+        this.playerRig.group.rotation.y = THREE.MathUtils.damp(this.playerRig.group.rotation.y, 0.22, 4, dt);
       }
     } else {
       this.playerRig.body.position.y = Math.sin(this.menuOrbitAngle * 6) * 0.07;
@@ -3424,6 +3876,12 @@ export class StriderfallEngine {
       this.playerRig.group.rotation.y = 0;
     }
 
+    if (this.collectRing) this.collectRing.visible = false;
+    if (this.playerRig.wings) {
+      this.playerRig.wings.children.forEach((w, idx) => {
+        w.rotation.y = (idx === 0 ? -1 : 1) * (0.08 + Math.sin(this.menuOrbitAngle * 10) * 0.12);
+      });
+    }
     this.playerRig.cloak.rotation.x = 0.25 + Math.sin(this.menuOrbitAngle * 7) * 0.09;
     this.updateVfx(dt);
     if (this.ambientParticles) {
@@ -3441,7 +3899,7 @@ export class StriderfallEngine {
     if (this.grassInst && this.grassBases.length > 0 && this.currentMapId === 'forgotten_forest') {
       for (let i = 0; i < this.grassBases.length; i++) {
         const gb = this.grassBases[i];
-        _dummy.position.set(gb.x, 0, gb.z);
+        _dummy.position.set(gb.x, getTerrainHeightAt(gb.x, gb.z, this.currentMapId), gb.z);
         _dummy.rotation.set(Math.sin(t * 1.4 + gb.phase) * 0.14, gb.ry, Math.cos(t * 1.1 + gb.phase) * 0.1);
         _dummy.scale.set(gb.s, gb.s, gb.s);
         _dummy.updateMatrix();
@@ -3515,22 +3973,17 @@ export class StriderfallEngine {
     const worldDirZ = -inputX * sinY + inputZ * cosY;
 
     const mapSlow = MAPS[this.currentMapId].slowFactor ?? 1;
-    if (this.dashTimer > 0) {
-      this.dashTimer -= dt;
-      this.playerVx = this.dashDirX * this.stats.moveSpeed * 2.85;
-      this.playerVz = this.dashDirZ * this.stats.moveSpeed * 2.85;
-      this.playerRig.body.scale.set(0.85, 1.15, 1.2);
-    } else {
-      const slipSpd = this.slipstreamTimer > 0 ? 1.28 : 1;
-      const targetVx = worldDirX * this.stats.moveSpeed * mapSlow * slipSpd;
-      const targetVz = worldDirZ * this.stats.moveSpeed * mapSlow * slipSpd;
-      const accel = mag > 0.05 ? 16 : 14;
-      this.playerVx = THREE.MathUtils.damp(this.playerVx, targetVx, accel, dt);
-      this.playerVz = THREE.MathUtils.damp(this.playerVz, targetVz, accel, dt);
-      this.playerRig.body.scale.x = THREE.MathUtils.damp(this.playerRig.body.scale.x, 1, 14, dt);
-      this.playerRig.body.scale.y = THREE.MathUtils.damp(this.playerRig.body.scale.y, 1, 14, dt);
-      this.playerRig.body.scale.z = THREE.MathUtils.damp(this.playerRig.body.scale.z, 1, 14, dt);
-    }
+    const galeSpd = this.activeArtifactBuffs.has('zephyr_boots') ? 1.38 : 1;
+    const slipSpd = this.slipstreamTimer > 0 ? 1.28 : 1;
+    const targetVx = worldDirX * this.stats.moveSpeed * mapSlow * slipSpd * galeSpd;
+    const targetVz = worldDirZ * this.stats.moveSpeed * mapSlow * slipSpd * galeSpd;
+    const accel = this.isGrounded ? (mag > 0.05 ? 17 : 15) : (mag > 0.05 ? 9.5 : 3.2);
+    this.playerVx = THREE.MathUtils.damp(this.playerVx, targetVx, accel, dt);
+    this.playerVz = THREE.MathUtils.damp(this.playerVz, targetVz, accel, dt);
+    if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - dt);
+    this.playerRig.body.scale.x = THREE.MathUtils.damp(this.playerRig.body.scale.x, 1, 14, dt);
+    this.playerRig.body.scale.y = THREE.MathUtils.damp(this.playerRig.body.scale.y, 1, 14, dt);
+    this.playerRig.body.scale.z = THREE.MathUtils.damp(this.playerRig.body.scale.z, 1, 14, dt);
 
     if (this.overdriveTimer > 0) this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
     if (this.slipstreamTimer > 0) this.slipstreamTimer = Math.max(0, this.slipstreamTimer - dt);
@@ -3588,13 +4041,81 @@ export class StriderfallEngine {
       this.walkPhase += dt * 1.8;
     }
 
-    this.playerRig.group.position.set(this.playerX, 0, this.playerZ);
+    // Vertical 3D jump physics over rolling terrain
+    const playerGroundY = getTerrainHeightAt(this.playerX, this.playerZ, this.currentMapId);
+    if (this.jumpBufferTimer > 0) {
+      this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+      this.tryExecuteJump();
+    }
+    if (!this.isGrounded) {
+      this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+      const gravity = 38.0;
+      this.playerVy -= gravity * dt;
+      this.playerY += this.playerVy * dt;
+      if (this.playerY > this.peakAirHeight) this.peakAirHeight = this.playerY;
+      if (this.playerY <= 0) {
+        this.playerY = 0;
+        const wasHeavySlam = this.peakAirHeight >= 2.2 || this.currentCharId === 'berserker' && this.peakAirHeight >= 1.2;
+        this.playerVy = 0;
+        this.isGrounded = true;
+        this.jumpsUsed = 0;
+        this.coyoteTimer = 0.12;
+        sound.playLand(wasHeavySlam);
+        this.playerRig.body.scale.set(1.16, 0.84, 1.16);
+        if (wasHeavySlam) {
+          const slamR = (this.currentCharId === 'berserker' ? 5.6 : 4.2) * this.stats.areaMult;
+          const slamDmg = (this.currentCharId === 'berserker' ? 38 : 22) * this.stats.damageMult * this.stats.areaMult;
+          this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
+          this.spawnSlashRing(this.playerX, this.playerZ, 0xd8b468, 0.5, slamR, 1.12, 0.36, playerGroundY + 0.16);
+          this.spawnBurst(this.playerX, playerGroundY + 0.25, this.playerZ, 0xd8b468, 16, 8.2);
+          for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
+            const e = this.enemies[ei];
+            if (!e) continue;
+            if (Math.hypot(e.x - this.playerX, e.z - this.playerZ) <= slamR + e.radius) {
+              this.damageEnemy(e, slamDmg, undefined, 5.5, this.playerX, this.playerZ);
+            }
+          }
+        } else {
+          this.spawnBurst(this.playerX, playerGroundY + 0.12, this.playerZ, 0x9ca3af, 6, 3.2);
+        }
+        this.peakAirHeight = 0;
+      }
+    } else {
+      this.coyoteTimer = 0.12;
+    }
+
+    if (this.collectRing) this.collectRing.visible = true;
+    this.playerRig.group.position.set(this.playerX, playerGroundY + this.playerY, this.playerZ);
     this.playerRig.group.rotation.y = this.playerRotY;
     const isMoving = speedNow > 0.6;
-    this.playerRig.leftLeg.rotation.x = isMoving ? Math.sin(this.walkPhase) * 0.68 : 0;
-    this.playerRig.rightLeg.rotation.x = isMoving ? -Math.sin(this.walkPhase) * 0.68 : 0;
-    this.playerRig.body.position.y = isMoving ? Math.abs(Math.sin(this.walkPhase)) * 0.14 : Math.sin(this.walkPhase) * 0.04;
-    this.playerRig.cloak.rotation.x = 0.22 + (isMoving ? Math.min(0.55, speedNow * 0.04) : 0.05) + Math.sin(this.walkPhase * 1.5) * 0.08;
+    if (!this.isGrounded) {
+      // Airborne hero pose: knees tucked, arms swept back, wings spread!
+      this.playerRig.leftLeg.rotation.x = -0.45;
+      this.playerRig.rightLeg.rotation.x = 0.38;
+      this.playerRig.body.position.y = 0;
+      this.playerRig.cloak.rotation.x = 0.62 + Math.sin(this.runTime * 14) * 0.08;
+      if (this.playerRig.leftArm) this.playerRig.leftArm.rotation.x = -0.65;
+      if (this.playerRig.rightArm) this.playerRig.rightArm.rotation.x = -0.4;
+      if (this.playerRig.wings) {
+        this.playerRig.wings.rotation.x = 0.2;
+        this.playerRig.wings.children.forEach((w, idx) => {
+          w.rotation.y = (idx === 0 ? -1 : 1) * (0.28 + Math.sin(this.runTime * 18) * 0.32);
+        });
+      }
+    } else {
+      this.playerRig.leftLeg.rotation.x = isMoving ? Math.sin(this.walkPhase) * 0.68 : 0;
+      this.playerRig.rightLeg.rotation.x = isMoving ? -Math.sin(this.walkPhase) * 0.68 : 0;
+      this.playerRig.body.position.y = isMoving ? Math.abs(Math.sin(this.walkPhase)) * 0.12 : Math.sin(this.walkPhase) * 0.035;
+      this.playerRig.cloak.rotation.x = 0.22 + (isMoving ? Math.min(0.55, speedNow * 0.04) : 0.05) + Math.sin(this.walkPhase * 1.5) * 0.08;
+      if (this.playerRig.leftArm) this.playerRig.leftArm.rotation.x = isMoving ? -Math.sin(this.walkPhase) * 0.56 : Math.sin(this.walkPhase) * 0.06;
+      if (this.playerRig.rightArm) this.playerRig.rightArm.rotation.x = isMoving ? Math.sin(this.walkPhase) * 0.36 : -0.06;
+      if (this.playerRig.wings) {
+        this.playerRig.wings.rotation.x = 0;
+        this.playerRig.wings.children.forEach((w, idx) => {
+          w.rotation.y = (idx === 0 ? -1 : 1) * (0.06 + Math.sin(this.runTime * 3.5) * 0.08);
+        });
+      }
+    }
 
     if (this.swingAnim > 0) {
       this.swingAnim -= dt;
@@ -3616,16 +4137,27 @@ export class StriderfallEngine {
       }
     }
 
-    this.playerShadow.position.set(this.playerX, 0.04, this.playerZ);
-    this.dashRing.position.set(this.playerX, 0.05, this.playerZ);
+    const shadowScale = Math.max(0.42, 1 - this.playerY * 0.12) * 2.1;
+    this.playerShadow.scale.set(shadowScale, shadowScale, 1);
+    this.playerShadow.position.set(this.playerX, playerGroundY + 0.09, this.playerZ);
+    this.dashRing.position.set(this.playerX, playerGroundY + 0.11, this.playerZ);
     const dashMat = this.dashRing.material as THREE.MeshBasicMaterial;
-    dashMat.opacity = this.dashCooldownTimer <= 0 ? 0.42 : 0.12;
+    dashMat.opacity = this.isGrounded && this.dashCooldownTimer <= 0 ? 0.38 : 0.1;
 
-    // Volcanic lava patch hazards
+    if (this.collectRing) {
+      const effR = this.getEffectivePickupRadius();
+      this.collectRing.position.set(this.playerX, playerGroundY + 0.12, this.playerZ);
+      this.collectRing.scale.setScalar(effR);
+      const colMat = this.collectRing.material as THREE.MeshBasicMaterial;
+      colMat.opacity = this.activeArtifactBuffs.has('lodestone_ring') ? 0.46 : 0.14;
+      colMat.color.setHex(this.activeArtifactBuffs.has('lodestone_ring') ? 0x60a5fa : 0xd8b468);
+    }
+
+    // Volcanic lava patch hazards (jump safely over molten pools!)
     for (const lp of this.lavaPatches) {
       const mat = lp.mesh.material as THREE.MeshBasicMaterial;
       mat.opacity = 0.65 + Math.sin(this.runTime * 3.5 + lp.pulseOffset) * 0.18;
-      if (Math.hypot(this.playerX - lp.x, this.playerZ - lp.z) < lp.radius - 0.35) {
+      if (this.playerY < 0.75 && Math.hypot(this.playerX - lp.x, this.playerZ - lp.z) < lp.radius - 0.35) {
         this.damagePlayer(9);
       }
     }
@@ -3668,9 +4200,11 @@ export class StriderfallEngine {
     }
     this.animateEnvironment(this.runTime);
 
-    // Smooth camera follow + slight velocity lead + adjustable shake
-    const camDist = 21.5;
-    const camHeight = 16.5;
+    // Smooth camera follow + dramatic run-start drop-in during first 1.2s + velocity lead + shake
+    const introEase = this.runTime < 1.25 ? Math.pow(1 - this.runTime / 1.25, 2) : 0;
+    const camDist = 17.8 + introEase * 6.5;
+    const camBaseY = playerGroundY + this.playerY * 0.35;
+    const camHeight = camBaseY + 14.2 + introEase * 7.5;
     const desiredCamX = this.playerX + Math.sin(this.cameraYawOffset) * camDist + this.playerVx * 0.14;
     const desiredCamZ = this.playerZ + Math.cos(this.cameraYawOffset) * camDist + this.playerVz * 0.14;
     this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, desiredCamX, 6.5, dt);
@@ -3685,11 +4219,15 @@ export class StriderfallEngine {
       sy = (Math.random() - 0.5) * magShake;
       this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 2.2);
     }
-    this.camera.lookAt(this.playerX + sx, 0.9 + sy, this.playerZ);
+    this.camera.lookAt(this.playerX + sx, playerGroundY + this.playerY * 0.4 + 1.15 + sy, this.playerZ);
 
-    // Keep shadow frustum anchored around player for razor-sharp shadows everywhere!
-    this.sunLight.position.set(this.playerX + 22, 34, this.playerZ + 18);
-    this.sunLight.target.position.set(this.playerX, 0, this.playerZ);
+    // Keep dramatic slanted moonlight frustum & hero key/rim lights anchored around player elevation
+    this.sunLight.position.set(this.playerX + 28, playerGroundY + 26, this.playerZ + 14);
+    this.sunLight.target.position.set(this.playerX, playerGroundY, this.playerZ);
+    this.heroKeyLight.position.set(this.playerX + 2.8, playerGroundY + this.playerY + 4.4, this.playerZ + 4.2);
+    this.heroKeyLight.intensity = 16;
+    this.heroRimLight.position.set(this.playerX - 2.8, playerGroundY + this.playerY + 3.2, this.playerZ - 3.4);
+    this.heroRimLight.intensity = 10;
 
     // Classic survival timer victory fallback (if player survives past target and no boss alive)
     if (this.targetTime !== null && this.runTime >= this.targetTime && !this.enemies.some((e) => Boolean(e.bossId))) {
@@ -3715,7 +4253,8 @@ export class StriderfallEngine {
           : this.runTime < 25
           ? 1.95 - (this.runTime / 25) * 0.45
           : Math.max(0.32, 1.48 - (minutes - 0.35) * 0.14);
-      this.spawnTimer = baseInterval / diff.spawn;
+      const swarmMult = this.activeMutators.has('swarm_tide') ? 1.45 : 1.0;
+      this.spawnTimer = baseInterval / (diff.spawn * swarmMult);
 
       const batchSize =
         this.currentMode === 'boss_rush'
@@ -3731,7 +4270,8 @@ export class StriderfallEngine {
 
     this.eliteTimer -= dt;
     if (this.eliteTimer <= 0) {
-      this.eliteTimer = Math.max(24, 42 - minutes * 2);
+      const bloodMult = this.activeMutators.has('blood_moon') ? 0.75 : 1.0;
+      this.eliteTimer = Math.max(22, (42 - minutes * 2) * bloodMult);
       const isMini = minutes >= 3.5 && Math.random() < 0.35;
       this.spawnEnemy(isMini ? 'miniboss' : 'elite');
       this.showBanner(isMini ? 'Dread Sentinel' : 'Elite Approaching', 'Defeat it for a treasure chest', '#fbbf24');
@@ -3777,8 +4317,11 @@ export class StriderfallEngine {
 
     // Spawn field artifacts around the arena so exploration stays rewarding!
     this.artifactTimer -= dt;
-    if (this.artifactTimer <= 0 && this.artifacts.length < 3) {
-      this.artifactTimer = 28 + Math.random() * 10;
+    const maxArts = this.activeMutators.has('artifact_storm') ? 5 : 3;
+    if (this.artifactTimer <= 0 && this.artifacts.length < maxArts) {
+      this.artifactTimer = this.activeMutators.has('artifact_storm')
+        ? 14 + Math.random() * 6
+        : 28 + Math.random() * 10;
       const a = Math.random() * Math.PI * 2;
       const r = 12 + Math.random() * 26;
       const ax = this.playerX + Math.cos(a) * r;
@@ -3787,6 +4330,52 @@ export class StriderfallEngine {
       const maxR = getArenaRadiusAtAngle(Math.atan2(az, ax), this.currentMapId) - 4;
       const s = dist > maxR ? maxR / dist : 1;
       this.spawnArtifact(ax * s, az * s, pickRandomArtifact());
+    }
+
+    // Dynamic mid-run Arena Events for stronger replayability
+    if (this.runTime >= 60 && this.currentMode !== 'boss_rush') {
+      this.arenaEventTimer -= dt;
+      if (this.arenaEventTimer <= 0) {
+        this.arenaEventTimer = 68 + Math.random() * 16;
+        const ev = this.arenaEventCount % 4;
+        this.arenaEventCount += 1;
+        sound.playStreak();
+        if (ev === 0) {
+          for (let i = 0; i < 3; i++) {
+            const a = (i / 3) * Math.PI * 2 + Math.random() * 0.6;
+            const d = 11 + Math.random() * 10;
+            const ax = this.playerX + Math.cos(a) * d;
+            const az = this.playerZ + Math.sin(a) * d;
+            const mr = getArenaRadiusAtAngle(Math.atan2(az, ax), this.currentMapId) - 4;
+            const s = Math.hypot(ax, az) > mr ? mr / Math.hypot(ax, az) : 1;
+            this.spawnArtifact(ax * s, az * s, pickRandomArtifact());
+          }
+          this.showBanner('Event: Artifact Surge', 'Three field relics materialized nearby!', '#38bdf8');
+        } else if (ev === 1) {
+          for (let i = 0; i < 10; i++) {
+            const a = (i / 10) * Math.PI * 2;
+            const d = 7 + (i % 2) * 5;
+            this.spawnGem(this.playerX + Math.cos(a) * d, this.playerZ + Math.sin(a) * d, 10 + this.level * 2, 'gold');
+          }
+          this.triggerFlash('#fbbf24', 0.14);
+          this.showBanner('Event: Golden Rush', 'Bonus coin cache dropped around the arena!', '#fbbf24');
+        } else if (ev === 2) {
+          this.spawnEnemy('elite');
+          this.spawnEnemy('elite');
+          const a = Math.random() * Math.PI * 2;
+          this.spawnChest(this.playerX + Math.cos(a) * 14, this.playerZ + Math.sin(a) * 14);
+          this.triggerFlash('#f43f5e', 0.14);
+          this.showBanner('Event: Elite Ambush', 'Twin champions + a treasure chest appeared!', '#f43f5e');
+        } else {
+          for (let i = 0; i < 7; i++) {
+            const a = (i / 7) * Math.PI * 2;
+            const d = 9 + (i % 2) * 4;
+            this.spawnGem(this.playerX + Math.cos(a) * d, this.playerZ + Math.sin(a) * d, 24 + this.level * 3, 'xp');
+          }
+          this.spawnGem(this.playerX + 5, this.playerZ + 4, 35, 'heal');
+          this.showBanner('Event: Relic Shower', 'High-value XP crystals & healing dropped!', '#4ade80');
+        }
+      }
     }
   }
 
@@ -4079,16 +4668,34 @@ export class StriderfallEngine {
       }
 
       e.rotY = Math.atan2(nx, nz);
-      e.bundle.group.position.set(e.x, 0, e.z);
+      const egY = getTerrainHeightAt(e.x, e.z, this.currentMapId);
+      e.bundle.group.position.set(e.x, egY, e.z);
       e.bundle.group.rotation.y = e.rotY;
       e.bundle.body.position.y =
         e.type === 'flyer'
           ? 0.95 + Math.sin(this.runTime * 7.5 + e.animSeed) * 0.24
           : Math.abs(Math.sin(this.runTime * 6.5 + e.animSeed)) * (e.bossId ? 0.22 : 0.12);
-      e.shadow.position.set(e.x, 0.03, e.z);
+      if (e.bundle.spinParts) {
+        for (const s of e.bundle.spinParts) {
+          s.obj.rotation[s.axis] += s.speed * dt;
+        }
+      }
+      if (e.bundle.flapParts) {
+        for (const f of e.bundle.flapParts) {
+          f.obj.rotation[f.axis] =
+            f.base + Math.sin(this.runTime * f.speed + e.animSeed + f.phase) * f.amp;
+        }
+      }
+      if (e.bundle.bobParts) {
+        for (const b of e.bundle.bobParts) {
+          b.obj.position.y =
+            b.baseY + Math.sin(this.runTime * b.speed + e.animSeed + b.phase) * b.amp;
+        }
+      }
+      e.shadow.position.set(e.x, egY + 0.08, e.z);
 
-      // Player contact damage
-      if (dist < e.radius + 0.62) {
+      // Player contact damage (jumping high lets you vault cleanly over enemies!)
+      if (dist < e.radius + 0.62 && this.playerY < 1.35) {
         this.damagePlayer(e.damage);
       }
     }
@@ -4161,6 +4768,7 @@ export class StriderfallEngine {
       let remove = p.life <= 0;
 
       if (p.kind === 'flask' && remove) {
+        sound.playFlask();
         this.spawnZone(
           p.x,
           p.z,
@@ -4392,8 +5000,18 @@ export class StriderfallEngine {
         g.z += (dz / d) * pull * dt;
       }
 
-      g.mesh.position.set(g.x, 0.48 + Math.sin(this.runTime * 4 + g.bobSeed) * 0.14, g.z);
-      g.mesh.rotation.y += dt * 2.5;
+      g.mesh.position.set(g.x, getTerrainHeightAt(g.x, g.z, this.currentMapId), g.z);
+      if (g.crystal) {
+        g.crystal.position.y = 0.62 + Math.sin(this.runTime * 4.2 + g.bobSeed) * 0.16;
+        g.crystal.rotation.y += dt * 2.8;
+      } else {
+        g.mesh.position.y = 0.48 + Math.sin(this.runTime * 4 + g.bobSeed) * 0.14;
+        g.mesh.rotation.y += dt * 2.5;
+      }
+      if (g.halo) {
+        const pulse = 1.0 + Math.sin(this.runTime * 5 + g.bobSeed) * 0.18;
+        g.halo.scale.setScalar(pulse * (g.kind === 'xp' && g.value >= 40 ? 1.55 : g.kind === 'xp' && g.value >= 14 ? 1.32 : 1.1));
+      }
 
       if (d < 1.15) {
         if (g.kind === 'xp') {
@@ -4500,7 +5118,7 @@ export class StriderfallEngine {
   private spawnArtifact(x: number, z: number, kind: ArtifactId): void {
     const def = ARTIFACTS[kind];
     const { group, core, halo } = buildArtifactModel(kind, def.colorHex);
-    group.position.set(x, 0, z);
+    group.position.set(x, getTerrainHeightAt(x, z, this.currentMapId), z);
     this.entityGroup.add(group);
     this.artifacts.push({
       id: `art_${this.enemyUid++}`,
@@ -4610,6 +5228,16 @@ export class StriderfallEngine {
       case 'duplicator_prism':
         this.activeArtifactBuffs.set('duplicator_prism', def.duration ?? 11);
         sound.playEvolution();
+        break;
+      case 'zephyr_boots':
+        this.activeArtifactBuffs.set('zephyr_boots', def.duration ?? 14);
+        this.spawnSlashRing(this.playerX, this.playerZ, 0x5eead4, 0.5, 5.5, 1.2, 0.35);
+        sound.playJump(true);
+        break;
+      case 'lodestone_ring':
+        this.activeArtifactBuffs.set('lodestone_ring', def.duration ?? 18);
+        for (const g of this.gems) g.magnetized = true;
+        sound.playMagnet();
         break;
     }
   }
@@ -4836,6 +5464,9 @@ export class StriderfallEngine {
       this.container.removeChild(dom);
     }
     this.gemGeo.dispose();
+    this.gemCoreGeo.dispose();
+    this.gemHaloGeo.dispose();
+    this.gemBeamGeo.dispose();
     this.coinGeo.dispose();
     this.particleGeo.dispose();
     this.shadowGeo.dispose();

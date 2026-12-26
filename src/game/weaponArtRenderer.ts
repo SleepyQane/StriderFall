@@ -264,7 +264,7 @@ function buildWeapon3D(key: string): { group: THREE.Group; camPos?: [number, num
     pedRing.position.y = 0.02;
     g.add(pedRing);
     g.add(rig.group);
-    return { group: g, camPos: [0.35, 2.1, 4.75], lookAt: [0.05, 1.08, 0] };
+    return { group: g, camPos: [0.45, 2.55, 5.85], lookAt: [0.05, 1.38, 0] };
   }
 
   if (key.startsWith('biome_')) {

@@ -67,13 +67,13 @@ export function PanelShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/62 p-4">
-      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/14 bg-[#10181d]/96 shadow-2xl">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/76 p-4">
+      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#d8b468]/22 bg-[#09080c]/96 shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
-          <h2 className="font-display text-2xl font-bold tracking-tight text-white">{title}</h2>
+          <h2 className="font-display text-2xl font-bold tracking-wide text-[#ebe7df]">{title}</h2>
           <div className="flex items-center gap-4">
             {coins !== undefined && (
-              <div className="font-mono-num flex items-center gap-1.5 text-sm font-bold text-[#fbbf24]">
+              <div className="font-mono-num flex items-center gap-1.5 text-sm font-bold text-[#d8b468]">
                 <Coins className="h-4 w-4" />
                 <span>{coins}</span>
               </div>
@@ -367,7 +367,7 @@ export function UpgradesPanel({
                     maxed
                       ? 'bg-white/10 text-white/45'
                       : canAfford
-                      ? 'bg-[#fbbf24] text-[#14110a] hover:bg-[#fcd34d]'
+                      ? 'bg-[#d8b468] text-[#09080c] hover:bg-[#e6c780]'
                       : 'bg-white/8 text-white/40'
                   }`}
                 >
@@ -602,7 +602,7 @@ export function HowToPlayPanel({
             <h3 className="font-display text-base font-bold text-[#fbbf24]">PC Controls</h3>
             <div className="mt-2 flex flex-col gap-1.5 text-xs text-white/75">
               <div><span className="font-mono-num font-bold text-white">WASD / Arrows</span> — Move</div>
-              <div><span className="font-mono-num font-bold text-white">Space</span> — Dash (Dash Nova + Slipstream Dodge)</div>
+              <div><span className="font-mono-num font-bold text-white">Space</span> — Jump (vault enemies, slam landing shockwave)</div>
               <div><span className="font-mono-num font-bold text-white">Q / E or Right-drag</span> — Rotate camera</div>
               <div><span className="font-mono-num font-bold text-white">1 / 2 / 3 · R</span> — Pick upgrade / Reroll</div>
               <div><span className="font-mono-num font-bold text-white">Esc</span> — Pause game</div>
@@ -612,7 +612,7 @@ export function HowToPlayPanel({
             <h3 className="font-display text-base font-bold text-[#38bdf8]">Mobile Controls</h3>
             <div className="mt-2 flex flex-col gap-1.5 text-xs text-white/75">
               <div><span className="font-semibold text-white">Left Joystick</span> — Smooth 360° movement</div>
-              <div><span className="font-semibold text-white">Dash Button</span> — Dodge through enemy crowds</div>
+              <div><span className="font-semibold text-white">Jump Button</span> — Vault over swarms & trigger slam shockwaves</div>
               <div><span className="font-semibold text-white">Auto-Attack</span> — Weapons fire automatically at nearby foes</div>
               <div><span className="font-semibold text-white">Touch Cards</span> — Tap an upgrade card to equip it</div>
             </div>
@@ -623,7 +623,7 @@ export function HowToPlayPanel({
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
             <h3 className="font-display text-sm font-bold text-white">1. Field Artifacts</h3>
             <p className="mt-1.5 text-xs leading-relaxed text-white/65">
-              Collect glowing relics in the arena: <span className="text-[#38bdf8]">Magnet Core</span>, <span className="text-[#4ade80]">Elixir Potion</span>, <span className="text-[#a78bfa]">XP Tome</span>, <span className="text-[#67e8f9]">Chrono Hourglass</span>, <span className="text-[#f97316]">Solar Nova</span>, <span className="text-[#facc15]">Golden Clover</span>, <span className="text-[#fbbf24]">Wisdom Crown</span> & <span className="text-[#e879f9]">Duplicator Prism</span>.
+              Collect glowing relics in the arena: <span className="text-[#5eead4]">Gale Greaves</span>, <span className="text-[#60a5fa]">Abyssal Lodestone</span>, <span className="text-[#38bdf8]">Magnet Core</span>, <span className="text-[#4ade80]">Elixir Potion</span>, <span className="text-[#a78bfa]">XP Tome</span>, <span className="text-[#67e8f9]">Chrono Hourglass</span>, <span className="text-[#f97316]">Solar Nova</span>, <span className="text-[#facc15]">Golden Clover</span>, <span className="text-[#fbbf24]">Wisdom Crown</span> & <span className="text-[#e879f9]">Duplicator Prism</span>.
             </p>
           </div>
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
@@ -827,13 +827,13 @@ export function PauseModal({
   onSettings: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/62 p-4">
-      <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-white/14 bg-[#10181d]/96 p-6 text-center shadow-2xl">
-        <h2 className="font-display text-3xl font-bold text-white">Paused</h2>
-        <p className="mb-2 text-xs text-white/60">Take a breath. The horde is waiting.</p>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/76 p-4">
+      <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-[#d8b468]/22 bg-[#09080c]/96 p-6 text-center shadow-2xl">
+        <h2 className="font-display text-3xl font-bold tracking-wide text-[#ebe7df]">Paused</h2>
+        <p className="mb-2 text-xs text-[#ebe7df]/60">Take a breath. The horde is waiting.</p>
         <button
           onClick={onResume}
-          className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#fbbf24] text-sm font-bold text-[#14110a] hover:bg-[#fcd34d]"
+          className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#d8b468] text-sm font-bold text-[#09080c] hover:bg-[#e6c780]"
         >
           <Play className="h-4 w-4 fill-current" />
           Resume
@@ -876,8 +876,8 @@ export function RunSummaryModal({
 }) {
   const showRewardAd = isCrazyGamesAvailable() && summary.rewardedDoubleAvailable;
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
-      <div className="panel-scroll flex max-h-[90vh] w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-2xl border border-white/15 bg-[#10181d]/96 p-6 shadow-2xl">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
+      <div className="panel-scroll flex max-h-[90vh] w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-2xl border border-[#d8b468]/24 bg-[#09080c]/96 p-6 shadow-2xl">
         <div className="text-center">
           <div
             className="text-xs font-semibold tracking-wider"
@@ -885,7 +885,7 @@ export function RunSummaryModal({
           >
             {MODE_INFO[summary.mode].name} · {MAPS[summary.mapId].name}
           </div>
-          <h2 className="font-display mt-1 text-4xl font-extrabold text-white">
+          <h2 className="font-display mt-1 text-4xl font-extrabold tracking-wide text-[#ebe7df]">
             {summary.victory ? 'Victory' : 'Run Ended'}
           </h2>
           {(summary.isNewBestTime || summary.isNewBestLevel) && (
@@ -955,7 +955,7 @@ export function RunSummaryModal({
           </button>
           <button
             onClick={onPlayAgain}
-            className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#fbbf24] text-sm font-bold text-[#14110a] hover:bg-[#fcd34d]"
+            className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#d8b468] text-sm font-bold text-[#09080c] hover:bg-[#e6c780]"
           >
             <RotateCcw className="h-4 w-4" />
             Play Again

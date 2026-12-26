@@ -69,13 +69,13 @@ export function LevelUpModal({
   }, [choices, handlePick, onReroll, pickedId, rerollsLeft]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
       <div className="flex w-full max-w-5xl flex-col items-center gap-6">
         <div className="text-center">
-          <div className="text-xs font-semibold tracking-wider text-[#fbbf24]">
+          <div className="text-xs font-semibold tracking-widest uppercase text-[#d8b468]">
             Level {level} Reached{queueCount > 1 ? ` · ${queueCount} Choices Remaining` : ''}
           </div>
-          <h2 className="font-display mt-1 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <h2 className="font-display mt-1 text-3xl font-bold tracking-wide text-[#ebe7df] sm:text-4xl">
             Choose an upgrade
           </h2>
           {activeSynergies.length > 0 && (
@@ -106,7 +106,7 @@ export function LevelUpModal({
             const isLegendary = c.rarity === 'legendary' || isEvo;
             const isPicked = pickedId === c.id;
             const isDimmed = pickedId !== null && !isPicked;
-            const borderColor = isEvo ? '#fbbf24' : rarity.border;
+            const borderColor = isEvo ? '#d8b468' : rarity.border;
             const canBanish = !isEvo && banishesLeft > 0 && pickedId === null;
 
             return (

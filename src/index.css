@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-display: "Cinzel", Georgia, serif;
   --font-sans: "DM Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
@@ -16,9 +16,15 @@
     padding: 0;
     overflow: hidden;
     font-family: var(--font-sans);
-    background: #0e1417;
+    background: #070609;
+    color: #ebe7df;
     touch-action: manipulation;
   }
+}
+
+/* Subtle cinematic chiaroscuro vignette framing the live 3D arena (compositor-only, zero blur!) */
+.cinema-vignette {
+  background: radial-gradient(ellipse at 50% 46%, transparent 38%, rgba(5, 4, 8, 0.42) 76%, rgba(4, 3, 7, 0.82) 100%);
 }
 
 .font-display {

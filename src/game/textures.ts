@@ -20,6 +20,11 @@ export interface GroundPBRMaps {
   roughness: THREE.CanvasTexture;
 }
 
+/**
+ * Generates high-detail tileable PBR textures (albedo, bump, roughness) crafted for
+ * a moody, surreal, shadowy dark-fantasy aesthetic: weathered masonry, wet specular
+ * puddles that catch slanted moonlight, deep fissure relief, and fine mineral grain.
+ */
 export function createGroundPBRMaps(map: MapDef, maxAnisotropy: number): GroundPBRMaps {
   const size = 512;
   const seed =
@@ -47,15 +52,13 @@ export function createGroundPBRMaps(map: MapDef, maxAnisotropy: number): GroundP
   roughCanvas.height = size;
   const rCtx = roughCanvas.getContext('2d')!;
 
-  // Base fill
   aCtx.fillStyle = map.groundBase;
   aCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#808080';
+  bCtx.fillStyle = '#787878';
   bCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = map.id === 'frozen_abyss' ? '#929292' : '#d8d8d8';
+  rCtx.fillStyle = '#cccccc';
   rCtx.fillRect(0, 0, size, size);
 
-  // Tileable multi-octave organic blotches
   const drawWrappedCircle = (
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -76,102 +79,75 @@ export function createGroundPBRMaps(map: MapDef, maxAnisotropy: number): GroundP
     }
   };
 
-  // Organic layered ground variation
-  for (let i = 0; i < 160; i++) {
+  // Multi-octave organic soil / damp stone blotches
+  for (let i = 0; i < 190; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const r = 18 + rand() * 52;
+    const r = 16 + rand() * 56;
     const light = hash2d(x, y, seed) > 0.5;
-    drawWrappedCircle(aCtx, x, y, r, light ? map.groundAlt : map.groundBase, 0.24 + rand() * 0.22);
-    drawWrappedCircle(bCtx, x, y, r * 0.85, light ? '#a4a4a4' : '#5e5e5e', 0.2);
-    drawWrappedCircle(rCtx, x, y, r * 0.8, light ? '#c0c0c0' : '#f0f0f0', 0.22);
+    drawWrappedCircle(aCtx, x, y, r, light ? map.groundAlt : map.groundBase, 0.28 + rand() * 0.24);
+    drawWrappedCircle(bCtx, x, y, r * 0.85, light ? '#a2a2a2' : '#525252', 0.24);
+    drawWrappedCircle(rCtx, x, y, r * 0.8, light ? '#b0b0b0' : '#f2f2f2', 0.25);
   }
+
+  // Wet rain-slicked specular puddles (Bloodborne/Elden Ring glints under moonlight!)
+  for (let i = 0; i < 16; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 18 + rand() * 34;
+    drawWrappedCircle(aCtx, x, y, r, '#0b0c0f', 0.26);
+    drawWrappedCircle(bCtx, x, y, r, '#646464', 0.55);
+    drawWrappedCircle(rCtx, x, y, r * 0.92, '#222222', 0.72); // crisp low roughness reflection!
+  }
+
   aCtx.globalAlpha = 1;
   bCtx.globalAlpha = 1;
   rCtx.globalAlpha = 1;
 
   if (map.id === 'forgotten_forest') {
-    // Rich woodland floor: mossy pads, earthy loam patches, pebbles, fallen leaves & tiny clover/wildflowers
-    for (let i = 0; i < 140; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      const r = 8 + rand() * 24;
-      const soil = i % 4 === 0;
-      drawWrappedCircle(
-        aCtx,
-        x,
-        y,
-        r,
-        soil ? '#5d4a35' : i % 3 === 0 ? '#65944d' : '#355c31',
-        soil ? 0.28 : 0.34
-      );
-      drawWrappedCircle(bCtx, x, y, r * 0.9, soil ? '#505050' : '#9c9c9c', 0.24);
-      drawWrappedCircle(rCtx, x, y, r, soil ? '#f4f4f4' : '#b2b2b2', 0.28);
+    // Ashen Hollow: dark damp loam, weathered slate flagstones, muted sage lichen & bone pebbles
+    const tile = 64;
+    for (let y = 0; y < size; y += tile) {
+      for (let x = 0; x < size; x += tile) {
+        if (rand() > 0.52) continue;
+        aCtx.fillStyle = rand() > 0.5 ? '#262d2b' : '#1b2120';
+        aCtx.globalAlpha = 0.42;
+        aCtx.fillRect(x + 3, y + 3, tile - 6, tile - 6);
+        aCtx.strokeStyle = '#0d1110';
+        aCtx.lineWidth = 2.5;
+        aCtx.globalAlpha = 0.58;
+        aCtx.strokeRect(x + 2, y + 2, tile - 4, tile - 4);
+        bCtx.strokeStyle = '#282828';
+        bCtx.lineWidth = 3.5;
+        bCtx.globalAlpha = 0.65;
+        bCtx.strokeRect(x + 2, y + 2, tile - 4, tile - 4);
+        rCtx.fillStyle = rand() > 0.5 ? '#707070' : '#b8b8b8';
+        rCtx.globalAlpha = 0.4;
+        rCtx.fillRect(x + 3, y + 3, tile - 6, tile - 6);
+      }
     }
-    // Fine grass grain strokes
-    aCtx.lineWidth = 1.6;
-    bCtx.lineWidth = 1.6;
-    for (let i = 0; i < 650; i++) {
+    // Tarnished moss & ash wisps
+    for (let i = 0; i < 160; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const len = 4 + rand() * 8;
-      const ang = -Math.PI * 0.5 + (rand() - 0.5) * 1.4;
-      aCtx.strokeStyle = i % 3 === 0 ? '#85b863' : i % 2 === 0 ? '#2f582c' : '#4f7a3f';
-      aCtx.globalAlpha = 0.42;
-      aCtx.beginPath();
-      aCtx.moveTo(x, y);
-      aCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-      aCtx.stroke();
-      bCtx.strokeStyle = '#bcbcbc';
-      bCtx.globalAlpha = 0.28;
-      bCtx.beginPath();
-      bCtx.moveTo(x, y);
-      bCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-      bCtx.stroke();
+      const r = 4 + rand() * 14;
+      drawWrappedCircle(aCtx, x, y, r, i % 3 === 0 ? '#2f4539' : '#26302a', 0.34);
+      drawWrappedCircle(bCtx, x, y, r * 0.85, '#9e9e9e', 0.25);
     }
-    // Pebbles & fallen amber leaves
-    for (let i = 0; i < 120; i++) {
+    // Fine ash grit & bone specks
+    for (let i = 0; i < 520; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const r = 1.5 + rand() * 3.8;
-      const isLeaf = i % 2 === 0;
-      drawWrappedCircle(
-        aCtx,
-        x,
-        y,
-        r,
-        isLeaf ? (i % 4 === 0 ? '#c2792c' : '#94622d') : '#8b9188',
-        0.58
-      );
-      drawWrappedCircle(bCtx, x, y, r, isLeaf ? '#a8a8a8' : '#e0e0e0', 0.48);
-    }
-    // Tiny wildflowers
-    for (let i = 0; i < 55; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      drawWrappedCircle(
-        aCtx,
-        x,
-        y,
-        2.1,
-        i % 3 === 0 ? '#fef08a' : i % 3 === 1 ? '#f9a8d4' : '#f1f5f9',
-        0.65
-      );
+      const r = 0.9 + rand() * 2.2;
+      drawWrappedCircle(aCtx, x, y, r, i % 6 === 0 ? '#8c9991' : '#121514', 0.45);
+      drawWrappedCircle(bCtx, x, y, r, i % 2 === 0 ? '#dadada' : '#303030', 0.45);
     }
   } else if (map.id === 'volcanic_wasteland') {
-    // Cracked cooled basalt plates with glowing magma seams & scorched ash gravel
-    const cell = 64;
-    aCtx.strokeStyle = '#1d1210';
-    aCtx.lineWidth = 4;
-    bCtx.strokeStyle = '#202020';
-    bCtx.lineWidth = 5;
-    rCtx.strokeStyle = '#606060';
-    rCtx.lineWidth = 4;
-
-    for (let i = 0; i < 36; i++) {
+    // Obsidian Caldera: fractured wet basalt columns, deep soot cracks, restrained smoldering embers
+    for (let i = 0; i < 42; i++) {
       let cx = rand() * size;
       let cy = rand() * size;
-      const isHot = i % 3 === 0;
+      const isHot = i % 4 === 0;
       aCtx.beginPath();
       bCtx.beginPath();
       rCtx.beginPath();
@@ -179,56 +155,60 @@ export function createGroundPBRMaps(map: MapDef, maxAnisotropy: number): GroundP
       bCtx.moveTo(cx, cy);
       rCtx.moveTo(cx, cy);
       for (let s = 0; s < 6; s++) {
-        cx += (rand() - 0.5) * cell * 1.4;
-        cy += (rand() - 0.5) * cell * 1.4;
+        cx += (rand() - 0.5) * 86;
+        cy += (rand() - 0.5) * 86;
         aCtx.lineTo(cx, cy);
         bCtx.lineTo(cx, cy);
         rCtx.lineTo(cx, cy);
       }
-      aCtx.globalAlpha = isHot ? 0.65 : 0.48;
-      aCtx.strokeStyle = isHot ? '#ff5a1f' : '#1b110f';
-      aCtx.lineWidth = isHot ? 2.4 : 3.6;
+      aCtx.globalAlpha = isHot ? 0.55 : 0.65;
+      aCtx.strokeStyle = isHot ? '#c8501c' : '#0a0808';
+      aCtx.lineWidth = isHot ? 1.8 : 3.6;
       aCtx.stroke();
       if (isHot) {
-        aCtx.globalAlpha = 0.25;
-        aCtx.strokeStyle = '#facc15';
-        aCtx.lineWidth = 1.1;
+        aCtx.globalAlpha = 0.22;
+        aCtx.strokeStyle = '#fb923c';
+        aCtx.lineWidth = 0.9;
         aCtx.stroke();
       }
-      bCtx.globalAlpha = 0.7;
+      bCtx.globalAlpha = 0.78;
+      bCtx.strokeStyle = '#181818';
+      bCtx.lineWidth = 4.5;
       bCtx.stroke();
-      rCtx.globalAlpha = isHot ? 0.7 : 0.35;
+      rCtx.globalAlpha = 0.6;
+      rCtx.strokeStyle = isHot ? '#555555' : '#303030';
+      rCtx.lineWidth = 3;
       rCtx.stroke();
     }
-    // Basalt rubble & ash grit
-    for (let i = 0; i < 420; i++) {
+    // Scorched grit & volcanic glass specks
+    for (let i = 0; i < 580; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const r = 1.2 + rand() * 3.8;
-      drawWrappedCircle(aCtx, x, y, r, i % 5 === 0 ? '#6e4738' : '#261a17', 0.52);
-      drawWrappedCircle(bCtx, x, y, r, i % 3 === 0 ? '#d8d8d8' : '#404040', 0.55);
-      drawWrappedCircle(rCtx, x, y, r, i % 4 === 0 ? '#707070' : '#f0f0f0', 0.42);
+      const r = 1 + rand() * 3.0;
+      drawWrappedCircle(aCtx, x, y, r, i % 6 === 0 ? '#4d3a34' : '#0e0b0a', 0.55);
+      drawWrappedCircle(bCtx, x, y, r, i % 3 === 0 ? '#dcdcdc' : '#2e2e2e', 0.58);
+      drawWrappedCircle(rCtx, x, y, r, i % 5 === 0 ? '#3a3a3a' : '#e8e8e8', 0.45);
     }
   } else if (map.id === 'frozen_abyss') {
-    // Wind-carved sastrugi snowdrifts, glacial ice fractures & frosted specular variation
-    aCtx.lineWidth = 2.0;
-    bCtx.lineWidth = 2.4;
-    for (let i = 0; i < 60; i++) {
+    // Pale Mourning: dark glacial slate, moonlit frost fissures, wind-scoured ash-snow streaks
+    for (let i = 0; i < 70; i++) {
       const y = rand() * size;
       const x = rand() * size;
-      const len = 40 + rand() * 90;
-      aCtx.strokeStyle = i % 2 === 0 ? '#eef9ff' : '#8cb3cc';
+      const len = 45 + rand() * 110;
+      aCtx.strokeStyle = i % 2 === 0 ? '#5c7285' : '#141d26';
+      aCtx.lineWidth = 2.2;
       aCtx.globalAlpha = 0.34;
       aCtx.beginPath();
       aCtx.moveTo(x, y);
-      aCtx.quadraticCurveTo(x + len * 0.5, y + (rand() - 0.5) * 14, x + len, y);
+      aCtx.quadraticCurveTo(x + len * 0.5, y + (rand() - 0.5) * 16, x + len, y);
       aCtx.stroke();
-      bCtx.strokeStyle = i % 2 === 0 ? '#d8d8d8' : '#585858';
-      bCtx.globalAlpha = 0.35;
+      bCtx.strokeStyle = i % 2 === 0 ? '#cfcfcf' : '#404040';
+      bCtx.lineWidth = 2.6;
+      bCtx.globalAlpha = 0.38;
       bCtx.stroke();
     }
-    // Crisp dark ice fissure cracks
-    for (let i = 0; i < 24; i++) {
+    // Deep glacial cracks catching crisp specular moonlight
+    for (let i = 0; i < 30; i++) {
       let cx = rand() * size;
       let cy = rand() * size;
       aCtx.beginPath();
@@ -238,62 +218,61 @@ export function createGroundPBRMaps(map: MapDef, maxAnisotropy: number): GroundP
       bCtx.moveTo(cx, cy);
       rCtx.moveTo(cx, cy);
       for (let s = 0; s < 5; s++) {
-        cx += (rand() - 0.5) * 70;
-        cy += (rand() - 0.5) * 70;
+        cx += (rand() - 0.5) * 76;
+        cy += (rand() - 0.5) * 76;
         aCtx.lineTo(cx, cy);
         bCtx.lineTo(cx, cy);
         rCtx.lineTo(cx, cy);
       }
-      aCtx.strokeStyle = '#3c7da6';
-      aCtx.lineWidth = 1.8;
-      aCtx.globalAlpha = 0.48;
+      aCtx.strokeStyle = '#7ca4c4';
+      aCtx.lineWidth = 1.6;
+      aCtx.globalAlpha = 0.38;
       aCtx.stroke();
-      bCtx.strokeStyle = '#242424';
-      bCtx.lineWidth = 2.6;
-      bCtx.globalAlpha = 0.65;
+      bCtx.strokeStyle = '#181818';
+      bCtx.lineWidth = 3.2;
+      bCtx.globalAlpha = 0.72;
       bCtx.stroke();
-      rCtx.strokeStyle = '#303030';
-      rCtx.lineWidth = 4;
-      rCtx.globalAlpha = 0.65;
+      rCtx.strokeStyle = '#1e1e1e';
+      rCtx.lineWidth = 4.5;
+      rCtx.globalAlpha = 0.78;
       rCtx.stroke();
     }
-    // Sparkling ice grain
-    for (let i = 0; i < 280; i++) {
+    for (let i = 0; i < 420; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      drawWrappedCircle(aCtx, x, y, 1.5 + rand() * 2.2, '#ffffff', 0.36);
-      drawWrappedCircle(rCtx, x, y, 2.2, '#3a3a3a', 0.55);
+      drawWrappedCircle(aCtx, x, y, 1.2 + rand() * 2.1, '#a9c2d4', 0.25);
+      drawWrappedCircle(rCtx, x, y, 2.0, '#2a2a2a', 0.55);
     }
   } else {
-    // Corrupted Void: fractured obsidian masonry flagstones + luminous arcane circuit conduits
+    // The Monolith Rift (Control-inspired brutalist obsidian slabs + restrained gold/silver filigree)
     const tile = 64;
-    aCtx.strokeStyle = '#150d24';
-    aCtx.lineWidth = 3;
-    bCtx.strokeStyle = '#282828';
-    bCtx.lineWidth = 4;
     for (let y = 0; y < size; y += tile) {
       for (let x = 0; x < size; x += tile) {
-        const shade = rand() > 0.5 ? '#35254d' : '#241838';
+        const shade = rand() > 0.5 ? '#1f182c' : '#14101f';
         aCtx.fillStyle = shade;
-        aCtx.globalAlpha = 0.45;
+        aCtx.globalAlpha = 0.6;
         aCtx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
-        aCtx.globalAlpha = 0.72;
+        aCtx.strokeStyle = '#07050c';
+        aCtx.lineWidth = 3.2;
+        aCtx.globalAlpha = 0.85;
         aCtx.strokeRect(x, y, tile, tile);
-        bCtx.globalAlpha = 0.65;
+        bCtx.strokeStyle = '#181818';
+        bCtx.lineWidth = 4.5;
+        bCtx.globalAlpha = 0.82;
         bCtx.strokeRect(x, y, tile, tile);
-        rCtx.fillStyle = rand() > 0.5 ? '#6e6e6e' : '#a8a8a8';
-        rCtx.globalAlpha = 0.4;
+        rCtx.fillStyle = rand() > 0.5 ? '#484848' : '#8c8c8c';
+        rCtx.globalAlpha = 0.5;
         rCtx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
       }
     }
-    // Luminous geometric rune conduits
-    for (let i = 0; i < 18; i++) {
+    // Restrained geometric fracture seals in tarnished silver & faint violet
+    for (let i = 0; i < 16; i++) {
       const cx = Math.floor(rand() * 8) * tile + tile * 0.5;
       const cy = Math.floor(rand() * 8) * tile + tile * 0.5;
-      const r = 20 + rand() * 28;
-      aCtx.strokeStyle = i % 2 === 0 ? '#c084fc' : '#22d3ee';
-      aCtx.lineWidth = 2.0;
-      aCtx.globalAlpha = 0.42;
+      const r = 18 + rand() * 28;
+      aCtx.strokeStyle = i % 3 === 0 ? '#b39a62' : '#7c62b5';
+      aCtx.lineWidth = 1.6;
+      aCtx.globalAlpha = 0.34;
       aCtx.beginPath();
       for (let s = 0; s <= 6; s++) {
         const a = (s / 6) * Math.PI * 2;
@@ -303,16 +282,24 @@ export function createGroundPBRMaps(map: MapDef, maxAnisotropy: number): GroundP
         else aCtx.lineTo(px, py);
       }
       aCtx.stroke();
-      bCtx.strokeStyle = '#d4d4d4';
-      bCtx.lineWidth = 2;
-      bCtx.globalAlpha = 0.45;
+      bCtx.strokeStyle = '#e0e0e0';
+      bCtx.lineWidth = 2.0;
+      bCtx.globalAlpha = 0.42;
       bCtx.stroke();
     }
-    for (let i = 0; i < 160; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      drawWrappedCircle(aCtx, x, y, 1.5 + rand() * 2.5, i % 2 === 0 ? '#e879f9' : '#38bdf8', 0.34);
-    }
+  }
+
+  // Universal micro-noise stone grain so flat surfaces never look plastic or synthetic
+  for (let i = 0; i < 900; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const bright = rand() > 0.5;
+    aCtx.fillStyle = bright ? '#ffffff' : '#000000';
+    aCtx.globalAlpha = 0.045;
+    aCtx.fillRect(x, y, 2, 2);
+    bCtx.fillStyle = bright ? '#dcdcdc' : '#242424';
+    bCtx.globalAlpha = 0.14;
+    bCtx.fillRect(x, y, 2, 2);
   }
 
   aCtx.globalAlpha = 1;
@@ -346,56 +333,64 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 6, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, 'rgba(6, 10, 14, 0.66)');
-  grad.addColorStop(0.5, 'rgba(6, 10, 14, 0.28)');
-  grad.addColorStop(1, 'rgba(6, 10, 14, 0)');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(2, 2, 5, 0.82)');
+  grad.addColorStop(0.5, 'rgba(2, 2, 5, 0.36)');
+  grad.addColorStop(1, 'rgba(2, 2, 5, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
+/**
+ * Dramatic 4-stop surreal chiaroscuro twilight sky dome for dark-fantasy depth.
+ */
 export function createSkyDome(map: MapDef): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(185, 28, 16);
+  const geo = new THREE.SphereGeometry(188, 30, 18);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
 
-  const horizon = new THREE.Color(map.fogColor);
+  const abyss = new THREE.Color(0x060508);
+  const horizon = new THREE.Color(map.fogColor).multiplyScalar(1.22);
   const mid = new THREE.Color(map.skyColor);
-  const zenith = new THREE.Color(map.skyColor).multiplyScalar(
-    map.id === 'corrupted_void' || map.id === 'volcanic_wasteland' ? 0.38 : 0.68
-  );
+  const zenith = new THREE.Color(0x040308);
+
   if (map.id === 'forgotten_forest') {
-    mid.setHex(0x88c0dc);
-    zenith.setHex(0x2f6fa3);
+    horizon.setHex(0x283a40);
+    mid.setHex(0x131d24);
+    zenith.setHex(0x05080b);
   } else if (map.id === 'frozen_abyss') {
-    mid.setHex(0xa8cce4);
-    zenith.setHex(0x3f709c);
+    horizon.setHex(0x2b3e52);
+    mid.setHex(0x121d2b);
+    zenith.setHex(0x050810);
   } else if (map.id === 'volcanic_wasteland') {
-    mid.setHex(0x6e2b20);
-    zenith.setHex(0x1a090d);
-  } else if (map.id === 'corrupted_void') {
-    mid.setHex(0x311859);
-    zenith.setHex(0x090418);
+    horizon.setHex(0x4a1f16);
+    mid.setHex(0x1a0b0c);
+    zenith.setHex(0x060305);
+  } else {
+    horizon.setHex(0x2a1e42);
+    mid.setHex(0x120b20);
+    zenith.setHex(0x04020a);
   }
 
   const tmp = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i);
-    const t = THREE.MathUtils.clamp((y + 8) / 148, 0, 1);
-    if (t < 0.35) {
-      tmp.copy(horizon).lerp(mid, t / 0.35);
+    const t = THREE.MathUtils.clamp((y + 16) / 156, 0, 1);
+    if (t < 0.14) {
+      tmp.copy(abyss).lerp(horizon, t / 0.14);
+    } else if (t < 0.42) {
+      tmp.copy(horizon).lerp(mid, (t - 0.14) / 0.28);
     } else {
-      tmp.copy(mid).lerp(zenith, Math.pow((t - 0.35) / 0.65, 0.85));
+      tmp.copy(mid).lerp(zenith, Math.pow((t - 0.42) / 0.58, 0.85));
     }
     colors[i * 3] = tmp.r;
     colors[i * 3 + 1] = tmp.g;
     colors[i * 3 + 2] = tmp.b;
   }
-
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
   const mat = new THREE.MeshBasicMaterial({
     vertexColors: true,
     side: THREE.BackSide,

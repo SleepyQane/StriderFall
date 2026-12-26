@@ -19,9 +19,11 @@ import {
   DIFFICULTY_MULT,
   getDailyChallengeInfo,
   getModeUnlockStatus,
+  getMutatorCoinBonus,
   MAP_LIST,
   MAPS,
   MODE_INFO,
+  MUTATOR_LIST,
   RUN_LENGTH_SECONDS,
   WEAPON_LIST,
   WEAPONS,
@@ -31,6 +33,7 @@ import {
   DifficultyId,
   GameModeId,
   MapId,
+  MutatorId,
   RunLengthId,
   SaveData,
 } from '../game/types';
@@ -121,13 +124,13 @@ export function RunSetupScreen({
   return (
     <div className="pointer-events-none fixed inset-0 z-30 flex flex-col">
       {/* Top Navigation & Sequential Step Breadcrumb */}
-      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-3 border-b border-white/12 bg-[#080d12]/92 px-4 py-3 sm:px-7">
+      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-3 border-b border-[#d8b468]/15 bg-[#070609]/94 px-4 py-3 sm:px-7">
         <div className="flex items-center gap-3">
           <button
             onClick={goPrev}
-            className="flex h-10 items-center gap-2 rounded-xl border border-white/18 bg-[#121a22] px-3.5 text-sm font-semibold text-white/90 shadow-md transition hover:border-white/40 hover:bg-[#1a2530] hover:text-white"
+            className="flex h-10 items-center gap-2 rounded-xl border border-white/16 bg-[#110f15] px-3.5 text-sm font-semibold text-[#ebe7df]/90 shadow-md transition hover:border-[#d8b468]/45 hover:bg-[#191620] hover:text-white"
           >
-            <ArrowLeft className="h-4 w-4 text-[#fbbf24]" />
+            <ArrowLeft className="h-4 w-4 text-[#d8b468]" />
             <span className="hidden sm:inline">{step === 'character' ? 'Menu' : 'Back'}</span>
           </button>
 
@@ -144,16 +147,16 @@ export function RunSetupScreen({
                   }}
                   className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold transition sm:text-sm ${
                     isCurrent
-                      ? 'border-[#fbbf24] bg-[#fbbf24]/18 text-white shadow-[0_0_16px_rgba(251,191,36,0.22)]'
+                      ? 'border-[#d8b468] bg-[#d8b468]/14 text-[#f5ecd7] shadow-[0_0_16px_rgba(216,180,104,0.18)]'
                       : isDone
-                      ? 'border-[#34d399]/40 bg-[#34d399]/10 text-[#a7f3d0] hover:border-[#34d399]/70'
-                      : 'border-white/12 bg-white/[0.03] text-white/55 hover:border-white/25 hover:text-white/85'
+                      ? 'border-[#34d399]/35 bg-[#34d399]/8 text-[#a7f3d0] hover:border-[#34d399]/65'
+                      : 'border-white/12 bg-white/[0.02] text-white/55 hover:border-white/25 hover:text-white/85'
                   }`}
                 >
                   <span
                     className={`flex h-5 w-5 items-center justify-center rounded-md text-[11px] font-extrabold ${
                       isCurrent
-                        ? 'bg-[#fbbf24] text-[#14110a]'
+                        ? 'bg-[#d8b468] text-[#0b0907]'
                         : isDone
                         ? 'bg-[#34d399] text-[#052e16]'
                         : 'bg-white/12 text-white/75'
@@ -170,7 +173,7 @@ export function RunSetupScreen({
 
         <div className="flex items-center gap-3">
           <div
-            className="hidden items-center gap-1.5 rounded-xl border bg-[#0e151d] px-3 py-1.5 text-xs font-bold sm:flex"
+            className="hidden items-center gap-1.5 rounded-xl border bg-[#0d0c11] px-3 py-1.5 text-xs font-bold sm:flex"
             style={{
               borderColor: `${MODE_ACCENTS[activeModeId]}55`,
               color: MODE_ACCENTS[activeModeId],
@@ -179,7 +182,7 @@ export function RunSetupScreen({
             <Swords className="h-3.5 w-3.5" />
             <span>{selectedMode.name}</span>
           </div>
-          <div className="font-mono-num flex items-center gap-2 rounded-xl border border-[#fbbf24]/30 bg-[#fbbf24]/10 px-3.5 py-2 text-sm font-bold text-[#fbbf24]">
+          <div className="font-mono-num flex items-center gap-2 rounded-xl border border-[#d8b468]/28 bg-[#d8b468]/10 px-3.5 py-2 text-sm font-bold text-[#d8b468]">
             <Coins className="h-4 w-4" />
             <span>{save.coins}</span>
           </div>
@@ -190,7 +193,7 @@ export function RunSetupScreen({
       {step === 'character' && (
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           {/* LEFT: Clean Vertical List of Character Names */}
-          <div className="pointer-events-auto flex w-full flex-col border-b border-white/12 bg-[#090f15]/92 md:h-full md:w-[320px] md:border-r md:border-b-0 lg:w-[350px]">
+          <div className="pointer-events-auto flex w-full flex-col border-b border-[#d8b468]/14 bg-[#09080c]/94 md:h-full md:w-[320px] md:border-r md:border-b-0 lg:w-[350px]">
             <div className="border-b border-white/10 px-5 py-4">
               <h1 className="font-display text-2xl font-extrabold tracking-tight text-white">
                 Choose Hero
@@ -297,7 +300,7 @@ export function RunSetupScreen({
             </div>
 
             {/* Bottom Default Attack & Hero Stats Panel directly below the live 3D view */}
-            <div className="pointer-events-auto mx-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-white/15 bg-[#0a1016]/90 shadow-2xl">
+            <div className="pointer-events-auto mx-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-[#d8b468]/18 bg-[#09080c]/92 shadow-2xl">
               <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
                 {/* Default Weapon 3D Artwork */}
                 <div className="relative h-24 w-full shrink-0 overflow-hidden rounded-xl border border-white/12 bg-[#070b10] sm:h-24 sm:w-44">
@@ -406,7 +409,7 @@ export function RunSetupScreen({
             </div>
           </div>
 
-          <div className="pointer-events-auto border-t border-white/14 bg-[#080d12]/92 px-4 py-4 sm:px-7 sm:py-5">
+          <div className="pointer-events-auto border-t border-[#d8b468]/15 bg-[#070609]/94 px-4 py-4 sm:px-7 sm:py-5">
             <div className="mx-auto grid max-w-6xl grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
               {MAP_LIST.map((m) => {
                 const selected = save.selectedMap === m.id;
@@ -477,7 +480,7 @@ export function RunSetupScreen({
 
       {/* SCREEN 3: DIFFICULTY, RUN LENGTH & LAUNCH */}
       {step === 'mode' && (
-        <div className="pointer-events-auto flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#080d12]/88 px-4 py-6 sm:px-7">
+        <div className="pointer-events-auto flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#070609]/92 px-4 py-6 sm:px-7">
           <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
             <div>
               <h1 className="font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
@@ -624,6 +627,68 @@ export function RunSetupScreen({
               </div>
             </div>
 
+            {/* Run Mutators (Mix-and-Match Replayability Modifiers) */}
+            <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-white/50">Optional Challenge Modifiers</div>
+                  <h3 className="font-display text-lg font-extrabold text-white">Run Mutators</h3>
+                </div>
+                {(() => {
+                  const activeMuts = save.selectedMutators ?? [];
+                  const pct = Math.round(getMutatorCoinBonus(activeMuts) * 100);
+                  return (
+                    <div className="rounded-lg border border-[#fbbf24]/35 bg-[#fbbf24]/12 px-3 py-1.5 text-xs font-bold text-[#fde047]">
+                      {activeMuts.length === 0
+                        ? 'None active'
+                        : `${activeMuts.length} Active · +${pct}% Coins`}
+                    </div>
+                  );
+                })()}
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {MUTATOR_LIST.map((m) => {
+                  const currentList: MutatorId[] = save.selectedMutators ?? [];
+                  const active = currentList.includes(m.id);
+                  const toggle = () => {
+                    const next = active
+                      ? currentList.filter((id) => id !== m.id)
+                      : [...currentList, m.id];
+                    onUpdate({ ...save, selectedMutators: next });
+                  };
+                  return (
+                    <button
+                      key={`mut_${m.id}`}
+                      type="button"
+                      onClick={toggle}
+                      className="flex flex-col rounded-xl border p-3 text-left transition hover:-translate-y-0.5"
+                      style={{
+                        borderColor: active ? `${m.color}aa` : 'rgba(255,255,255,0.12)',
+                        backgroundColor: active ? `${m.color}18` : '#0d141b',
+                        boxShadow: active ? `0 0 18px ${m.color}28` : undefined,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-sm font-extrabold" style={{ color: active ? m.color : '#f1f5f9' }}>
+                          {m.name}
+                        </span>
+                        <span
+                          className="rounded-md px-1.5 py-0.5 text-[10px] font-extrabold"
+                          style={{
+                            backgroundColor: active ? `${m.color}30` : 'rgba(255,255,255,0.08)',
+                            color: active ? '#fde047' : 'rgba(255,255,255,0.6)',
+                          }}
+                        >
+                          +{Math.round(m.coinBonus * 100)}% Coins
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-snug text-white/65">{m.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Active Mode Card */}
             <div className="flex flex-col gap-4 rounded-2xl border border-white/12 bg-white/[0.03] p-4 sm:flex-row sm:items-center">
               <div className="h-20 w-36 shrink-0 overflow-hidden rounded-xl border border-white/12 bg-[#070b10]">
@@ -650,20 +715,23 @@ export function RunSetupScreen({
       )}
 
       {/* Sticky Bottom Action Bar */}
-      <div className="pointer-events-auto flex flex-col gap-3 border-t border-white/14 bg-[#080d12]/95 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+      <div className="pointer-events-auto flex flex-col gap-3 border-t border-[#d8b468]/15 bg-[#070609]/96 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#111922]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#d8b468]/20 bg-[#100e14]">
             <WeaponIcon id={selectedChar.startingWeapon} className="h-5 w-5" />
           </div>
           <div className="min-w-0 text-xs">
-            <div className="truncate font-bold text-white">
+            <div className="truncate font-bold text-[#ebe7df]">
               {selectedChar.name} ·{' '}
               <span style={{ color: selectedMap.accent }}>{selectedMap.name}</span>
             </div>
-            <div className="truncate text-white/60">
+            <div className="truncate text-[#ebe7df]/60">
               {selectedMode.name} · {selectedDiff.label}
               {activeModeId === 'classic'
                 ? ` · ${RUN_LENGTH_SECONDS[save.selectedRunLength].label}`
+                : ''}
+              {(save.selectedMutators?.length ?? 0) > 0
+                ? ` · ${save.selectedMutators!.length} Mutator${save.selectedMutators!.length > 1 ? 's' : ''} (+${Math.round(getMutatorCoinBonus(save.selectedMutators) * 100)}%)`
                 : ''}
             </div>
           </div>
@@ -673,7 +741,7 @@ export function RunSetupScreen({
           {step !== 'character' && (
             <button
               onClick={goPrev}
-              className="flex h-12 items-center justify-center gap-2 rounded-xl border border-white/18 bg-[#121a22] px-5 text-sm font-bold text-white/90 transition hover:border-white/40 hover:bg-[#1a2530]"
+              className="flex h-12 items-center justify-center gap-2 rounded-xl border border-white/16 bg-[#110f15] px-5 text-sm font-bold text-[#ebe7df]/90 transition hover:border-[#d8b468]/45 hover:bg-[#191620]"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>Back</span>
@@ -682,10 +750,10 @@ export function RunSetupScreen({
           <button
             onClick={goNext}
             disabled={step === 'character' && !charUnlocked}
-            className={`flex h-12 flex-1 items-center justify-center gap-2.5 rounded-xl px-8 font-display text-base font-extrabold transition sm:flex-none ${
+            className={`flex h-12 flex-1 items-center justify-center gap-2.5 rounded-xl px-8 font-display text-base font-extrabold tracking-wide transition sm:flex-none ${
               step === 'character' && !charUnlocked
                 ? 'cursor-not-allowed bg-white/12 text-white/40'
-                : 'bg-gradient-to-r from-[#fbbf24] to-[#f59e0b] text-[#14110a] shadow-[0_8px_28px_rgba(251,191,36,0.34)] hover:-translate-y-0.5 hover:from-[#fcd34d] hover:to-[#fbbf24] active:translate-y-0'
+                : 'bg-gradient-to-r from-[#d8b468] to-[#b89246] text-[#09080c] shadow-[0_8px_28px_rgba(216,180,104,0.28)] hover:-translate-y-0.5 hover:from-[#e6c780] hover:to-[#caa354] active:translate-y-0'
             }`}
           >
             {step === 'mode' ? (

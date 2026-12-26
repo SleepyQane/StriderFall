@@ -26,8 +26,8 @@ function MinimapCanvas({ data }: { data: MinimapData }) {
 
     ctx.clearRect(0, 0, size, size);
 
-    // Subtle dark backing disc
-    ctx.fillStyle = 'rgba(8, 13, 18, 0.88)';
+    // Subtle obsidian backing disc
+    ctx.fillStyle = 'rgba(7, 6, 9, 0.9)';
     ctx.fillRect(0, 0, size, size);
 
     // Irregular arena polygon matching world geometry
@@ -44,14 +44,14 @@ function MinimapCanvas({ data }: { data: MinimapData }) {
     ctx.closePath();
     ctx.fillStyle =
       data.mapId === 'forgotten_forest'
-        ? 'rgba(46, 107, 58, 0.42)'
+        ? 'rgba(38, 52, 48, 0.56)'
         : data.mapId === 'volcanic_wasteland'
-        ? 'rgba(110, 42, 24, 0.45)'
+        ? 'rgba(68, 30, 22, 0.56)'
         : data.mapId === 'corrupted_void'
-        ? 'rgba(72, 29, 118, 0.45)'
-        : 'rgba(62, 118, 152, 0.44)';
+        ? 'rgba(48, 32, 68, 0.56)'
+        : 'rgba(40, 56, 72, 0.56)';
     ctx.fill();
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.4;
     ctx.strokeStyle = data.accent;
     ctx.stroke();
 
@@ -241,17 +241,17 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
       })}
 
       {/* Full-width slim XP bar along top edge */}
-      <div className="fixed top-0 right-0 left-0 h-2 bg-black/55">
+      <div className="fixed top-0 right-0 left-0 h-1.5 bg-black/70">
         <div
-          className="h-full bg-[#38bdf8] transition-[width] duration-150 ease-out"
+          className="h-full bg-[#9bc2cf] transition-[width] duration-150 ease-out"
           style={{ width: `${xpPct}%` }}
         />
       </div>
 
       {/* Top Left: Level, Health, Shield & Weapons */}
       <div className="fixed top-4 left-4 flex max-w-[340px] flex-col gap-2">
-        <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#0d1418]/85 px-3.5 py-2.5">
-          <div className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-lg bg-[#fbbf24]/20 text-[#fbbf24]">
+        <div className="flex items-center gap-3 rounded-xl border border-[#d8b468]/20 bg-[#09080c]/90 px-3.5 py-2.5">
+          <div className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-lg border border-[#d8b468]/30 bg-[#d8b468]/12 text-[#d8b468]">
             <span className="text-[9px] font-semibold uppercase leading-none opacity-80">Lv</span>
             <span className="font-mono-num text-base font-bold leading-tight">{hud.level}</span>
           </div>
@@ -277,11 +277,11 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
               )}
             </div>
             <div className="flex items-center gap-2 text-[11px] text-white/60">
-              <span>Dash</span>
+              <span>Jump</span>
               <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/12">
                 <div
                   className={`h-full transition-[width] duration-75 ${
-                    dashReady ? 'bg-[#34d399]' : 'bg-[#94a3b8]'
+                    dashReady ? 'bg-[#d8b468]' : 'bg-[#94a3b8]'
                   }`}
                   style={{ width: `${hud.dashReadyRatio * 100}%` }}
                 />
@@ -317,8 +317,8 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
             <div
               key={w.id}
               title={w.name}
-              className="relative flex h-11 w-11 items-center justify-center overflow-hidden rounded-lg border bg-[#0d1418]/85"
-              style={{ borderColor: w.evolved ? '#fbbf24' : 'rgba(255,255,255,0.14)', color: w.color }}
+              className="relative flex h-11 w-11 items-center justify-center overflow-hidden rounded-lg border bg-[#09080c]/90"
+              style={{ borderColor: w.evolved ? '#d8b468' : 'rgba(235,231,223,0.14)', color: w.color }}
             >
               <WeaponIcon id={w.id} className="h-5 w-5" />
               <div
@@ -383,22 +383,22 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
 
       {/* Top Center: Timer & Boss Bar */}
       <div className="fixed top-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
-        <div className="flex items-center gap-4 rounded-xl border border-white/10 bg-[#0d1418]/85 px-4 py-2 text-sm">
-          <span className="font-mono-num text-lg font-bold tracking-tight text-white">
+        <div className="flex items-center gap-4 rounded-xl border border-[#d8b468]/18 bg-[#09080c]/90 px-4 py-2 text-sm">
+          <span className="font-mono-num text-lg font-bold tracking-tight text-[#ebe7df]">
             {formatTime(hud.timer)}
           </span>
           {hud.targetTime !== null && (
             <>
-              <span className="text-white/25">/</span>
-              <span className="font-mono-num text-xs text-white/60">{formatTime(hud.targetTime)}</span>
+              <span className="text-[#ebe7df]/25">/</span>
+              <span className="font-mono-num text-xs text-[#ebe7df]/58">{formatTime(hud.targetTime)}</span>
             </>
           )}
-          <span className="text-white/25">·</span>
-          <span className="font-mono-num text-xs font-semibold text-white/85">
+          <span className="text-[#ebe7df]/25">·</span>
+          <span className="font-mono-num text-xs font-semibold text-[#ebe7df]/85">
             {hud.kills} Kills
           </span>
-          <span className="text-white/25">·</span>
-          <span className="font-mono-num text-xs font-semibold text-[#fbbf24]">
+          <span className="text-[#ebe7df]/25">·</span>
+          <span className="font-mono-num text-xs font-semibold text-[#d8b468]">
             {hud.coinsEarned} Coins
           </span>
         </div>
@@ -469,8 +469,8 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
             title={showMinimap ? 'Hide Map' : 'Show Map'}
             className={`flex h-10 w-10 items-center justify-center rounded-lg border transition ${
               showMinimap
-                ? 'border-[#fbbf24]/50 bg-[#142029]/90 text-[#fbbf24]'
-                : 'border-white/12 bg-[#0d1418]/85 text-white/75 hover:border-white/30 hover:text-white'
+                ? 'border-[#d8b468]/45 bg-[#121016]/92 text-[#d8b468]'
+                : 'border-white/12 bg-[#09080c]/90 text-white/75 hover:border-white/30 hover:text-white'
             }`}
           >
             <MapIcon className="h-4 w-4" />
@@ -478,28 +478,28 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
           <button
             onClick={onToggleMute}
             aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'}
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/12 bg-[#0d1418]/85 text-white/85 transition hover:border-white/30 hover:text-white"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/12 bg-[#09080c]/90 text-white/85 transition hover:border-white/30 hover:text-white"
           >
             {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
           <button
             onClick={onFullscreen}
             aria-label="Toggle fullscreen"
-            className="hidden h-10 w-10 items-center justify-center rounded-lg border border-white/12 bg-[#0d1418]/85 text-white/85 transition hover:border-white/30 hover:text-white sm:flex"
+            className="hidden h-10 w-10 items-center justify-center rounded-lg border border-white/12 bg-[#09080c]/90 text-white/85 transition hover:border-white/30 hover:text-white sm:flex"
           >
             <Maximize2 className="h-4 w-4" />
           </button>
           <button
             onClick={onPause}
             aria-label="Pause game"
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/12 bg-[#0d1418]/85 text-white/85 transition hover:border-white/30 hover:text-white"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/12 bg-[#09080c]/90 text-white/85 transition hover:border-white/30 hover:text-white"
           >
             <Pause className="h-4 w-4" />
           </button>
         </div>
 
         {showMinimap && hud.minimap && (
-          <div className="overflow-hidden rounded-xl border border-white/15 bg-[#080d12]/88 p-1 shadow-xl">
+          <div className="overflow-hidden rounded-xl border border-[#d8b468]/20 bg-[#070609]/92 p-1 shadow-xl">
             <MinimapCanvas data={hud.minimap} />
             <div className="flex items-center justify-between px-1.5 pb-0.5 text-[10px] font-semibold text-white/60">
               <span className="flex items-center gap-1">
@@ -522,7 +522,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
       {hud.banner && (
         <div
           key={`banner-${hud.banner.id}`}
-          className="animate-banner fixed top-28 left-1/2 rounded-xl border border-white/15 bg-[#0d1418]/92 px-6 py-3 text-center"
+          className="animate-banner fixed top-28 left-1/2 rounded-xl border border-[#d8b468]/25 bg-[#09080c]/94 px-6 py-3 text-center"
         >
           <div className="font-display text-xl font-bold tracking-tight" style={{ color: hud.banner.accent }}>
             {hud.banner.title}
@@ -535,7 +535,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
       <div className="fixed bottom-4 left-1/2 hidden -translate-x-1/2 items-center gap-3 text-xs text-white/55 md:flex">
         <span>WASD move</span>
         <span>·</span>
-        <span>Space dash</span>
+        <span>Space jump</span>
         <span>·</span>
         <span>Q/E or Right-drag rotate</span>
         <span>·</span>

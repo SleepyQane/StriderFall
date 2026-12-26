@@ -123,7 +123,9 @@ export type ArtifactId =
   | 'solar_bomb'
   | 'golden_clover'
   | 'wisdom_crown'
-  | 'duplicator_prism';
+  | 'duplicator_prism'
+  | 'zephyr_boots'
+  | 'lodestone_ring';
 
 export interface ArtifactDef {
   id: ArtifactId;
@@ -201,6 +203,8 @@ export interface PlayerStats {
   areaMult: number;
   rangeMult: number;
   dashCooldown: number;
+  jumpForce?: number;
+  maxJumps?: number;
   pickupRadius: number;
   xpMult: number;
   luck: number;
@@ -255,6 +259,8 @@ export interface CharacterDef {
     xpMult: number;
     dashCooldown: number;
     areaMult: number;
+    jumpForce?: number;
+    maxJumps?: number;
   };
 }
 
@@ -503,8 +509,8 @@ export interface RunSummary {
   rewardedDoubleAvailable: boolean;
 }
 
-export const PLAY_RADIUS = 76;
-export const ARENA_OUTER_RADIUS = 168;
+export const PLAY_RADIUS = 112;
+export const ARENA_OUTER_RADIUS = 235;
 
 /**
  * Smooth irregular island/basin boundary shared by 3D world generation,
@@ -521,8 +527,74 @@ export function getArenaRadiusAtAngle(angle: number, mapId: MapId): number {
       : 0.4;
   return (
     PLAY_RADIUS +
-    Math.sin(angle * 3 + seed) * 6.8 +
-    Math.cos(angle * 5 - seed * 1.3) * 4.2 +
-    Math.sin(angle * 7 + seed * 0.7) * 2.1
+    Math.sin(angle * 3 + seed) * 10.5 +
+    Math.cos(angle * 5 - seed * 1.3) * 6.4 +
+    Math.sin(angle * 7 + seed * 0.7) * 3.1
   );
+}
+
+/**
+ * Deterministic 3D terrain elevation (hills, valleys, terraced ridges, and slopes)
+ * shared across ground mesh displacement, props, actors, drops, VFX, and camera follow.
+ * Keeps a calm flat sanctuary around spawn (r < 9.5) for crisp menu framing.
+ */
+export function getTerrainHeightAt(x: number, z: number, mapId: MapId): number {
+  const r = Math.hypot(x, z);
+  const centerBlend = Math.max(0, Math.min(1, (r - 9.5) / 14));
+  const smoothCenter = centerBlend * centerBlend * (3 - 2 * centerBlend);
+
+  const seed =
+    mapId === 'volcanic_wasteland'
+      ? 2.1
+      : mapId === 'frozen_abyss'
+      ? 4.3
+      : mapId === 'corrupted_void'
+      ? 6.7
+      : 0.8;
+
+  // Multi-octave rolling hills & diagonal ridges
+  let h =
+    Math.sin(x * 0.036 + seed) * Math.cos(z * 0.033 - seed * 0.6) * 4.4 +
+    Math.sin((x * 0.052 + z * 0.041) + seed * 1.4) * 2.15 +
+    Math.cos((x * 0.085 - z * 0.072) + seed * 0.5) * 0.92;
+
+  if (mapId === 'volcanic_wasteland') {
+    // Terraced volcanic caldera stepping upward toward the jagged crater rim
+    const terraced = h + Math.sin(h * 1.15) * 0.55;
+    const craterRise = Math.max(0, (r - 68) * 0.085);
+    h = terraced * 1.12 + craterRise;
+  } else if (mapId === 'frozen_abyss') {
+    // Sweeping glacier crests and shallow frozen valleys
+    h = Math.abs(Math.sin(x * 0.031 + seed)) * 3.8 + Math.cos(z * 0.048 - seed) * 2.4 - 1.2;
+  } else if (mapId === 'corrupted_void') {
+    // Undulating shattered stone plateaus with surreal stepped shelves
+    const plateau = Math.sin(x * 0.04 + seed) * Math.sin(z * 0.04 - seed) * 4.8;
+    h = Math.tanh(plateau * 0.55) * 4.2 + Math.cos(x * 0.075 + z * 0.068) * 1.1;
+  } else {
+    // Ashen Necropolis: rolling desert dunes + shallow sunken tombs
+    h += Math.sin(x * 0.022 - z * 0.018 + 0.5) * 2.2;
+  }
+
+  // Gentle outer basin rise beyond the playable rim so the landscape hugs the horizon naturally
+  const rim = getArenaRadiusAtAngle(Math.atan2(z, x), mapId);
+  const outerLift = r > rim + 2 ? Math.min(28, Math.pow(r - (rim + 2), 1.32) * 0.16) : 0;
+
+  return h * smoothCenter + outerLift;
+}
+
+export function getTerrainNormalAt(
+  x: number,
+  z: number,
+  mapId: MapId
+): { x: number; y: number; z: number } {
+  const eps = 0.65;
+  const hL = getTerrainHeightAt(x - eps, z, mapId);
+  const hR = getTerrainHeightAt(x + eps, z, mapId);
+  const hD = getTerrainHeightAt(x, z - eps, mapId);
+  const hU = getTerrainHeightAt(x, z + eps, mapId);
+  const nx = hL - hR;
+  const ny = 2 * eps;
+  const nz = hD - hU;
+  const len = Math.max(0.0001, Math.hypot(nx, ny, nz));
+  return { x: nx / len, y: ny / len, z: nz / len };
 }

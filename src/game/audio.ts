@@ -13,9 +13,19 @@ class SoundEngine {
   private biomeTranspose = 1.0;
   private step = 0;
   private lastHitTime = 0;
+  private lastKillTime = 0;
   private lastXpTime = 0;
   private lastCoinTime = 0;
   private lastLaserTime = 0;
+  private lastHammerTime = 0;
+  private lastSlashTime = 0;
+  private lastFireTime = 0;
+  private lastLightningTime = 0;
+  private lastFrostTime = 0;
+  private lastWindTime = 0;
+  private lastExplosionTime = 0;
+  private lastFlaskTime = 0;
+  private lastHurtTime = 0;
   private lastUiTime = 0;
   private activeSfxCount = 0;
   private noiseBuffer: AudioBuffer | null = null;
@@ -398,7 +408,7 @@ class SoundEngine {
         osc.type = this.intensity === 'boss' ? 'sawtooth' : 'triangle';
         osc.frequency.setValueAtTime(leadFreq, now);
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(this.intensity === 'boss' ? 2200 : 1750, now);
+        filter.frequency.setValueAtTime(this.intensity === 'boss' ? 1350 : 1480, now);
         gain.gain.setValueAtTime(0.001, now);
         gain.gain.exponentialRampToValueAtTime(
           this.intensity === 'menu' ? 0.2 : this.intensity === 'boss' ? 0.22 : 0.18,
@@ -466,7 +476,8 @@ class SoundEngine {
     endFreq: number,
     duration: number,
     type: OscillatorType = 'triangle',
-    volume = 0.5
+    volume = 0.5,
+    cutoffHz = 2400
   ): void {
     if (
       !this.ctx ||
@@ -474,28 +485,79 @@ class SoundEngine {
       this.muted ||
       this.sfxVol <= 0.01 ||
       this.ctx.state !== 'running' ||
-      this.activeSfxCount > 16
+      this.activeSfxCount > 12
     ) {
       return;
     }
     this.activeSfxCount++;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     if (endFreq !== freq) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(22, endFreq), now + duration);
     }
-    gain.gain.setValueAtTime(Math.max(0.001, volume), now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-    osc.connect(gain);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(cutoffHz, now);
+    filter.Q.setValueAtTime(0.7, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(Math.max(0.001, volume), now + Math.min(0.012, duration * 0.25));
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(filter);
+    filter.connect(gain);
     gain.connect(this.sfxGain);
     osc.onended = () => {
       this.activeSfxCount = Math.max(0, this.activeSfxCount - 1);
     };
     osc.start(now);
-    osc.stop(now + duration + 0.02);
+    osc.stop(now + duration + 0.025);
+  }
+
+  private playNoiseBurst(
+    duration: number,
+    filterType: BiquadFilterType,
+    freqStart: number,
+    freqEnd: number,
+    volume: number,
+    q = 1.0
+  ): void {
+    if (
+      !this.ctx ||
+      !this.sfxGain ||
+      this.muted ||
+      this.sfxVol <= 0.01 ||
+      this.ctx.state !== 'running' ||
+      this.activeSfxCount > 12
+    ) {
+      return;
+    }
+    const buf = this.ensureNoiseBuffer();
+    if (!buf) return;
+    this.activeSfxCount++;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(freqStart, now);
+    if (freqEnd !== freqStart) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+    }
+    filter.Q.setValueAtTime(q, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(Math.max(0.001, volume), now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+    src.onended = () => {
+      this.activeSfxCount = Math.max(0, this.activeSfxCount - 1);
+    };
+    src.start(now);
+    src.stop(now + duration + 0.02);
   }
 
   private playUiChord(notes: Array<{ f: number; end?: number; dur: number; delay: number; type?: OscillatorType; vol?: number }>): void {
@@ -517,182 +579,249 @@ class SoundEngine {
 
   playHit(crit = false): void {
     const now = performance.now();
-    if (now - this.lastHitTime < 48) return;
+    if (now - this.lastHitTime < 75) return;
     this.lastHitTime = now;
     if (crit) {
-      this.playTone(620, 210, 0.12, 'sawtooth', 0.42);
-      this.playTone(980, 620, 0.07, 'triangle', 0.24);
+      this.playTone(440 + Math.random() * 45, 220, 0.085, 'triangle', 0.22, 1600);
+      this.playTone(698 + Math.random() * 40, 523, 0.06, 'sine', 0.14, 2200);
     } else {
-      this.playTone(230 + Math.random() * 55, 92, 0.06, 'triangle', 0.22);
+      this.playTone(190 + Math.random() * 38, 96, 0.05, 'sine', 0.12, 950);
     }
   }
 
   playKill(): void {
-    this.playTone(175 + Math.random() * 45, 58, 0.12, 'square', 0.17);
+    const now = performance.now();
+    if (now - this.lastKillTime < 82) return;
+    this.lastKillTime = now;
+    const basePitch = 132 + Math.random() * 28;
+    this.playTone(basePitch * 1.38, basePitch * 0.45, 0.11, 'sine', 0.2, 720);
+    this.playNoiseBurst(0.065, 'bandpass', 580 + Math.random() * 180, 260, 0.06, 1.2);
   }
 
   playXp(combo = 0): void {
     const now = performance.now();
-    if (now - this.lastXpTime < 38) return;
+    if (now - this.lastXpTime < 48) return;
     this.lastXpTime = now;
-    const base = 540 + Math.min(480, combo * 24);
-    this.playTone(base, base * 1.24, 0.08, 'sine', 0.24);
+    // Soft minor-pentatonic celesta notes (D, F, G, A, C, D) so gem collection feels haunting & soothing
+    const scale = [392, 440, 523.25, 587.33, 659.25, 783.99, 880];
+    const freq = scale[Math.min(scale.length - 1, Math.floor(combo / 2))];
+    this.playTone(freq, freq * 1.01, 0.13, 'sine', 0.16, 1900);
   }
 
   playCoin(): void {
     const now = performance.now();
-    if (now - this.lastCoinTime < 45) return;
+    if (now - this.lastCoinTime < 60) return;
     this.lastCoinTime = now;
-    this.playTone(987, 1318, 0.1, 'sine', 0.26);
+    this.playTone(880, 1174.66, 0.1, 'sine', 0.18, 2200);
   }
 
   playDash(): void {
-    this.playTone(360, 105, 0.19, 'triangle', 0.45);
+    this.playNoiseBurst(0.16, 'bandpass', 520, 180, 0.16, 0.9);
+    this.playTone(260, 88, 0.16, 'triangle', 0.2, 680);
   }
 
   playHammer(): void {
-    this.playTone(140, 36, 0.26, 'sawtooth', 0.5);
+    const now = performance.now();
+    if (now - this.lastHammerTime < 110) return;
+    this.lastHammerTime = now;
+    this.playTone(118, 42, 0.24, 'triangle', 0.34, 420);
+    this.playNoiseBurst(0.16, 'lowpass', 420, 120, 0.18, 0.8);
   }
 
   playSlash(): void {
-    this.playTone(460, 145, 0.12, 'sawtooth', 0.26);
+    const now = performance.now();
+    if (now - this.lastSlashTime < 95) return;
+    this.lastSlashTime = now;
+    this.playNoiseBurst(0.1, 'bandpass', 1400, 420, 0.13, 1.4);
+    this.playTone(290, 135, 0.08, 'sine', 0.09, 900);
+  }
+
+  playFlask(): void {
+    const now = performance.now();
+    if (now - this.lastFlaskTime < 130) return;
+    this.lastFlaskTime = now;
+    // Soft hollow glass pop + muted liquid splash
+    this.playTone(280 + Math.random() * 40, 480, 0.07, 'sine', 0.12, 1100);
+    this.playNoiseBurst(0.12, 'bandpass', 820, 320, 0.09, 1.6);
   }
 
   playWind(): void {
-    this.playTone(720, 280, 0.18, 'sine', 0.28);
+    const now = performance.now();
+    if (now - this.lastWindTime < 120) return;
+    this.lastWindTime = now;
+    this.playNoiseBurst(0.18, 'bandpass', 640, 260, 0.11, 1.1);
   }
 
   playLaser(): void {
     const now = performance.now();
-    if (now - this.lastLaserTime < 120) return;
+    if (now - this.lastLaserTime < 145) return;
     this.lastLaserTime = now;
-    this.playTone(880, 320, 0.22, 'sawtooth', 0.24);
+    this.playTone(460, 220, 0.16, 'triangle', 0.14, 1150);
   }
 
   playFire(): void {
-    this.playTone(320, 118, 0.14, 'triangle', 0.26);
+    const now = performance.now();
+    if (now - this.lastFireTime < 95) return;
+    this.lastFireTime = now;
+    this.playNoiseBurst(0.14, 'lowpass', 620, 180, 0.14, 0.9);
+    this.playTone(220, 92, 0.12, 'triangle', 0.14, 620);
   }
 
   playLightning(): void {
-    this.playTone(1040, 240, 0.12, 'sawtooth', 0.24);
+    const now = performance.now();
+    if (now - this.lastLightningTime < 115) return;
+    this.lastLightningTime = now;
+    this.playNoiseBurst(0.11, 'bandpass', 1800, 480, 0.11, 1.1);
+    this.playTone(340, 115, 0.13, 'triangle', 0.16, 980);
   }
 
   playFrost(): void {
-    this.playTone(880, 1320, 0.28, 'sine', 0.28);
+    const now = performance.now();
+    if (now - this.lastFrostTime < 115) return;
+    this.lastFrostTime = now;
+    this.playTone(659.25, 880, 0.22, 'sine', 0.16, 1800);
+    this.playNoiseBurst(0.14, 'bandpass', 2200, 900, 0.06, 1.8);
   }
 
   playExplosion(): void {
-    this.playTone(125, 26, 0.34, 'sawtooth', 0.52);
+    const now = performance.now();
+    if (now - this.lastExplosionTime < 115) return;
+    this.lastExplosionTime = now;
+    this.playTone(96, 32, 0.28, 'sine', 0.34, 340);
+    this.playNoiseBurst(0.22, 'lowpass', 480, 110, 0.22, 0.7);
   }
 
   playTeleport(): void {
-    this.playTone(260, 920, 0.26, 'sine', 0.34);
+    this.playTone(220, 587.33, 0.22, 'sine', 0.2, 1300);
+    this.playNoiseBurst(0.14, 'bandpass', 420, 1200, 0.08, 1.3);
   }
 
   playStreak(): void {
-    this.playTone(587.33, 880, 0.16, 'triangle', 0.3);
-    window.setTimeout(() => this.playTone(880, 1174.66, 0.18, 'triangle', 0.3), 70);
+    this.playTone(440, 587.33, 0.16, 'triangle', 0.22, 1600);
+    window.setTimeout(() => this.playTone(587.33, 880, 0.2, 'sine', 0.22, 1800), 80);
   }
 
   playPlayerHurt(): void {
-    this.playTone(165, 58, 0.22, 'sawtooth', 0.55);
+    const now = performance.now();
+    if (now - this.lastHurtTime < 150) return;
+    this.lastHurtTime = now;
+    this.playTone(130, 48, 0.2, 'triangle', 0.34, 460);
+    this.playNoiseBurst(0.12, 'lowpass', 360, 110, 0.18, 0.8);
   }
 
   playLevelUp(): void {
-    this.playTone(440, 440, 0.14, 'triangle', 0.42);
-    window.setTimeout(() => this.playTone(554.37, 554.37, 0.16, 'triangle', 0.42), 75);
-    window.setTimeout(() => this.playTone(659.25, 659.25, 0.28, 'triangle', 0.48), 150);
+    this.playTone(293.66, 293.66, 0.18, 'triangle', 0.28, 1400);
+    window.setTimeout(() => this.playTone(440, 440, 0.2, 'triangle', 0.28, 1600), 80);
+    window.setTimeout(() => this.playTone(587.33, 587.33, 0.34, 'sine', 0.32, 1800), 160);
   }
 
   playEvolution(): void {
-    const chord = [440, 554.37, 659.25, 880, 1108.73];
+    const chord = [293.66, 440, 523.25, 659.25, 880];
     chord.forEach((f, idx) => {
-      window.setTimeout(() => this.playTone(f, f * 1.02, 0.42, 'triangle', 0.42), idx * 65);
+      window.setTimeout(() => this.playTone(f, f * 1.01, 0.44, 'triangle', 0.26, 1700), idx * 70);
     });
   }
 
-  // Musical UI action sounds (queued safely if AudioContext is still resuming)
+  // Musical UI action sounds (warm stone/chime dark-fantasy palette)
   playSelect(): void {
     this.playUiChord([
-      { f: 587.33, end: 783.99, dur: 0.09, delay: 0, type: 'triangle', vol: 0.36 },
-      { f: 880, dur: 0.12, delay: 38, type: 'sine', vol: 0.2 },
+      { f: 440, end: 523.25, dur: 0.09, delay: 0, type: 'triangle', vol: 0.22 },
+      { f: 659.25, dur: 0.12, delay: 36, type: 'sine', vol: 0.14 },
     ]);
   }
 
   playBack(): void {
     this.playUiChord([
-      { f: 523.25, end: 392.0, dur: 0.09, delay: 0, type: 'triangle', vol: 0.28 },
+      { f: 392.0, end: 293.66, dur: 0.09, delay: 0, type: 'triangle', vol: 0.2 },
     ]);
   }
 
   playBuy(): void {
     this.playUiChord([
-      { f: 659.25, dur: 0.09, delay: 0, type: 'triangle', vol: 0.34 },
-      { f: 987.77, dur: 0.14, delay: 55, type: 'sine', vol: 0.36 },
-      { f: 1318.5, dur: 0.22, delay: 115, type: 'sine', vol: 0.26 },
+      { f: 523.25, dur: 0.09, delay: 0, type: 'triangle', vol: 0.24 },
+      { f: 659.25, dur: 0.14, delay: 55, type: 'sine', vol: 0.24 },
+      { f: 1046.5, dur: 0.24, delay: 115, type: 'sine', vol: 0.2 },
     ]);
   }
 
   playError(): void {
     this.playUiChord([
-      { f: 220, end: 164.81, dur: 0.14, delay: 0, type: 'sawtooth', vol: 0.22 },
+      { f: 164.81, end: 130.81, dur: 0.12, delay: 0, type: 'triangle', vol: 0.2 },
     ]);
   }
 
   playStartRun(): void {
     this.playUiChord([
-      { f: 293.66, dur: 0.12, delay: 0, type: 'triangle', vol: 0.4 },
-      { f: 440.0, dur: 0.14, delay: 70, type: 'triangle', vol: 0.42 },
-      { f: 587.33, dur: 0.22, delay: 140, type: 'triangle', vol: 0.46 },
-      { f: 880.0, dur: 0.34, delay: 215, type: 'sine', vol: 0.32 },
+      { f: 146.83, dur: 0.34, delay: 0, type: 'triangle', vol: 0.32 },
+      { f: 220.0, dur: 0.38, delay: 80, type: 'triangle', vol: 0.28 },
+      { f: 293.66, dur: 0.45, delay: 160, type: 'sine', vol: 0.26 },
+      { f: 440.0, dur: 0.55, delay: 245, type: 'sine', vol: 0.2 },
     ]);
   }
 
   playReroll(): void {
     this.playUiChord([
-      { f: 392.0, end: 523.25, dur: 0.07, delay: 0, type: 'triangle', vol: 0.3 },
-      { f: 523.25, end: 659.25, dur: 0.07, delay: 55, type: 'triangle', vol: 0.32 },
-      { f: 659.25, end: 880.0, dur: 0.12, delay: 110, type: 'sine', vol: 0.34 },
+      { f: 329.63, end: 440.0, dur: 0.08, delay: 0, type: 'triangle', vol: 0.22 },
+      { f: 440.0, end: 587.33, dur: 0.1, delay: 60, type: 'sine', vol: 0.22 },
     ]);
   }
 
   playBanish(): void {
     this.playUiChord([
-      { f: 392.0, end: 196.0, dur: 0.16, delay: 0, type: 'sawtooth', vol: 0.22 },
-      { f: 293.66, end: 146.83, dur: 0.2, delay: 55, type: 'triangle', vol: 0.2 },
+      { f: 246.94, end: 146.83, dur: 0.16, delay: 0, type: 'triangle', vol: 0.22 },
+      { f: 185.0, end: 110.0, dur: 0.2, delay: 55, type: 'sine', vol: 0.18 },
     ]);
   }
 
   playMagnet(): void {
-    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    const notes = [392.0, 440.0, 587.33, 659.25, 880.0];
     notes.forEach((f, i) => {
-      window.setTimeout(() => this.playTone(f, f * 1.04, 0.18, 'sine', 0.3), i * 38);
+      window.setTimeout(() => this.playTone(f, f * 1.02, 0.2, 'sine', 0.2, 1800), i * 42);
     });
   }
 
   playChest(): void {
-    const notes = [523.25, 659.25, 783.99, 1046.5];
+    const notes = [392.0, 493.88, 587.33, 783.99];
     notes.forEach((f, i) => {
-      window.setTimeout(() => this.playTone(f, f, 0.22, 'triangle', 0.4), i * 65);
+      window.setTimeout(() => this.playTone(f, f, 0.24, 'triangle', 0.28, 1700), i * 68);
     });
   }
 
   playBossHorn(): void {
-    this.playTone(92, 82, 0.85, 'sawtooth', 0.52);
-    window.setTimeout(() => this.playTone(138.59, 124, 0.7, 'sawtooth', 0.38), 160);
+    // Deep cinematic brass swell (filtered low triangle fifths — haunting, not buzzy!)
+    this.playTone(73.42, 65.41, 1.15, 'triangle', 0.42, 290);
+    window.setTimeout(() => this.playTone(110.0, 98.0, 0.95, 'triangle', 0.3, 340), 180);
+    this.playNoiseBurst(0.65, 'lowpass', 220, 90, 0.16, 0.9);
+  }
+
+  playJump(isDouble = false): void {
+    const startFreq = isDouble ? 240 : 165;
+    const endFreq = isDouble ? 490 : 340;
+    this.playTone(startFreq, endFreq, 0.16, 'sine', 0.22, 1100);
+    this.playNoiseBurst(0.14, 'bandpass', isDouble ? 900 : 620, 1400, 0.1, 1.1);
+  }
+
+  playLand(heavy = false): void {
+    if (heavy) {
+      this.playTone(115, 48, 0.26, 'triangle', 0.34, 380);
+      this.playNoiseBurst(0.2, 'lowpass', 360, 110, 0.18, 0.8);
+    } else {
+      this.playTone(95, 55, 0.11, 'sine', 0.16, 320);
+      this.playNoiseBurst(0.08, 'lowpass', 260, 120, 0.08, 0.7);
+    }
   }
 
   playVictory(): void {
-    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    const notes = [293.66, 369.99, 440.0, 587.33, 739.99];
     notes.forEach((f, i) => {
-      window.setTimeout(() => this.playTone(f, f, 0.34, 'triangle', 0.42), i * 95);
+      window.setTimeout(() => this.playTone(f, f, 0.42, 'triangle', 0.3, 1800), i * 110);
     });
   }
 
   playDefeat(): void {
-    const notes = [293.66, 261.63, 220.0, 164.81];
+    const notes = [220.0, 196.0, 164.81, 146.83];
     notes.forEach((f, i) => {
-      window.setTimeout(() => this.playTone(f, f * 0.94, 0.36, 'triangle', 0.4), i * 110);
+      window.setTimeout(() => this.playTone(f, f * 0.96, 0.48, 'triangle', 0.28, 950), i * 140);
     });
   }
 

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Wind } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 
 interface MobileControlsProps {
   onMove: (dx: number, dz: number) => void;
@@ -63,21 +63,21 @@ export function MobileControls({ onMove, onDash, dashReadyRatio }: MobileControl
         />
       </div>
 
-      {/* Large Dash Button */}
+      {/* Large Jump Button */}
       <button
         onPointerDown={(e) => {
           e.preventDefault();
           onDash();
         }}
-        aria-label="Dash"
+        aria-label="Jump"
         className={`pointer-events-auto flex h-20 w-20 touch-none flex-col items-center justify-center gap-0.5 rounded-full border text-xs font-bold transition ${
           dashReadyRatio >= 0.99
-            ? 'border-[#34d399] bg-[#0f2922]/85 text-[#6ee7b7] active:scale-95'
+            ? 'border-[#d8b468] bg-[#241c10]/85 text-[#f0d394] active:scale-95'
             : 'border-white/20 bg-[#0d1418]/70 text-white/50'
         }`}
       >
-        <Wind className="h-6 w-6" />
-        <span>Dash</span>
+        <ArrowUp className="h-6 w-6" />
+        <span>Jump</span>
       </button>
     </div>
   );
