@@ -97,7 +97,7 @@ interface EnemyEntity {
   hitFlash: number;
   freezeTimer: number;
   aiTimer: number;
-  state: 'chase' | 'windup' | 'charge';
+  state: 'chase' | 'windup' | 'charge' | 'pounce' | 'detonate';
   chargeDirX: number;
   chargeDirZ: number;
   phase: number;
@@ -4544,12 +4544,31 @@ export class StriderfallEngine {
           this.spawnEnemyOrb(e.x, e.z, nx * 10.5, nz * 10.5, e.damage, 0x86efac);
         }
       } else if (e.type === 'assassin') {
-        // Curve sideways to flank
-        const side = Math.sin(this.runTime * 1.4 + e.animSeed);
-        const dirX = nx - nz * 0.55 * side;
-        const dirZ = nz + nx * 0.55 * side;
-        e.x += dirX * e.speed * speedMult * dt;
-        e.z += dirZ * e.speed * speedMult * dt;
+        e.aiTimer -= dt;
+        if (e.state === 'pounce') {
+          // A committed lunge is dangerous, but its wind-up gives players a
+          // readable dodge window instead of unpredictable contact damage.
+          e.x += e.chargeDirX * e.speed * 3.25 * speedMult * dt;
+          e.z += e.chargeDirZ * e.speed * 3.25 * speedMult * dt;
+          if (e.aiTimer <= 0) {
+            e.state = 'chase';
+            e.aiTimer = 1.25;
+          }
+        } else {
+          const side = Math.sin(this.runTime * 1.15 + e.animSeed);
+          const tangentX = -nz * side;
+          const tangentZ = nx * side;
+          const approach = dist > 9 ? 0.72 : dist < 5.5 ? -0.58 : 0.08;
+          e.x += (nx * approach + tangentX * 0.78) * e.speed * speedMult * dt;
+          e.z += (nz * approach + tangentZ * 0.78) * e.speed * speedMult * dt;
+          if (dist < 11 && e.aiTimer <= 0) {
+            e.state = 'pounce';
+            e.aiTimer = 0.38;
+            e.chargeDirX = nx;
+            e.chargeDirZ = nz;
+            this.spawnSlashRing(e.x, e.z, 0xc084fc, 0.35, 2.4, 1.15, 0.2);
+          }
+        }
       } else if (e.type === 'summoner') {
         if (dist > 14) {
           e.x += nx * e.speed * speedMult * dt;
@@ -4562,14 +4581,32 @@ export class StriderfallEngine {
           this.spawnEnemy('swarmer', undefined, e.x - 1.5, e.z);
           this.spawnSlashRing(e.x, e.z, 0xe879f9, 0.4, 2.2, 1.2, 0.3);
         }
-      } else if (e.type === 'exploder' && dist < 2.3) {
-        this.spawnSlashRing(e.x, e.z, 0xf97316, 0.5, 4.2, 1.1, 0.3);
-        this.spawnBurst(e.x, 0.8, e.z, 0xfde047, 16, 10);
-        sound.playExplosion();
-        if (dist < 4.1) this.damagePlayer(e.damage);
-        this.entityGroup.remove(e.bundle.group);
-        this.enemies.splice(i, 1);
-        continue;
+      } else if (e.type === 'exploder') {
+        if (e.state === 'detonate') {
+          e.aiTimer -= dt;
+          e.bundle.mainMat.emissive.setHex(0xf97316);
+          e.bundle.mainMat.emissiveIntensity = 1.1 + Math.sin(this.runTime * 24) * 0.45;
+          if (e.aiTimer <= 0) {
+            const blastDist = Math.hypot(this.playerX - e.x, this.playerZ - e.z);
+            this.spawnSlashRing(e.x, e.z, 0xf97316, 0.5, 5.2, 1.1, 0.34);
+            this.spawnBurst(e.x, 0.8, e.z, 0xfde047, 20, 11);
+            sound.playExplosion();
+            if (blastDist < 4.8) this.damagePlayer(e.damage);
+            this.entityGroup.remove(e.bundle.group);
+            this.enemies.splice(i, 1);
+            continue;
+          }
+        } else {
+          e.x += nx * e.speed * speedMult * dt;
+          e.z += nz * e.speed * speedMult * dt;
+          if (dist < 5.2) {
+            // Telegraph the blast radius before detonation so players can
+            // react, rather than taking an instant, nearly unavoidable hit.
+            e.state = 'detonate';
+            e.aiTimer = 0.72;
+            this.spawnSlashRing(e.x, e.z, 0xfb923c, 0.45, 4.8, 0.9, 0.24);
+          }
+        }
       } else if (e.type === 'miniboss') {
         e.x += nx * e.speed * speedMult * dt;
         e.z += nz * e.speed * speedMult * dt;
