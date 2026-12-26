@@ -441,7 +441,7 @@ export function buildStylizedWorld(
     };
 
     // Inner natural tree & boulder groves leaving huge open meadows between them
-    const groves = makeClusters(7, 25, 86);
+    const groves = makeClusters(9, 28, 122);
     for (const g of groves) {
       const treesInGrove = 3 + Math.floor(rand() * 3);
       for (let t = 0; t < treesInGrove; t++) {
@@ -496,7 +496,7 @@ export function buildStylizedWorld(
     }
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 + rand() * 0.4;
-      const dist = 24 + rand() * 58;
+      const dist = 28 + rand() * 92;
       const lx = Math.cos(a) * dist;
       const lz = Math.sin(a) * dist;
       if (!isClear(lx, lz, 3.5)) continue;
@@ -553,7 +553,7 @@ export function buildStylizedWorld(
     finalizeInstanced(worldGroup, createInstanced(mossCapGeo, mossMat, mossMats.length, false, true), mossMats);
 
     // Light swaying grass tufts & subtle meadow wildflowers (low and natural, distinct from pickups)
-    const tuftCount = 150;
+    const tuftCount = 240;
     const tuftGeo = new THREE.ConeGeometry(0.18, 0.56, 4);
     tuftGeo.translate(0, 0.26, 0);
     const tuftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
@@ -692,7 +692,7 @@ export function buildStylizedWorld(
     };
 
     // Natural clusters: stone ruins, sandstone rock outcrops, cacti & dry shrubs
-    const clusters = makeClusters(6, 26, 84);
+    const clusters = makeClusters(8, 28, 120);
     for (let ci = 0; ci < clusters.length; ci++) {
       const c = clusters[ci];
       if (ci % 2 === 0) {
@@ -931,7 +931,7 @@ export function buildStylizedWorld(
     addCrypt(38, 52, -Math.PI * 0.8);
 
     // Burial plot clusters (gravestones + short wrought-iron fence lines + bare trees)
-    const plots = makeClusters(6, 25, 82);
+    const plots = makeClusters(8, 27, 116);
     for (const pl of plots) {
       // Rows of weathered gravestones (with subtle crooked angles)
       const rows = 2;
