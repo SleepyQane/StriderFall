@@ -431,11 +431,27 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
           </div>
         )}
 
-        {hud.killStreak >= 5 && (
-          <div className="w-fit rounded-lg border border-[#38bdf8]/40 bg-[#0d1418]/85 px-3 py-1 text-xs font-bold text-[#38bdf8]">
-            <span className="font-mono-num">{hud.killStreak}</span> Streak
-          </div>
-        )}
+        {hud.killStreak >= 5 && (() => {
+          const tier =
+            hud.killStreak >= 35
+              ? { label: 'GODLIKE', color: '#f0abfc' }
+              : hud.killStreak >= 20
+                ? { label: 'UNSTOPPABLE', color: '#fbbf24' }
+                : hud.killStreak >= 10
+                  ? { label: 'RAMPAGE', color: '#fb923c' }
+                  : { label: 'HOT STREAK', color: '#38bdf8' };
+          return (
+            <div
+              key={tier.label}
+              className="streak-pop flex w-fit items-center gap-2 rounded-lg border bg-[#0d1418]/90 px-3 py-1.5 text-xs font-black tracking-wider shadow-[0_4px_22px_rgba(0,0,0,0.4)]"
+              style={{ borderColor: `${tier.color}70`, color: tier.color, boxShadow: `0 0 18px ${tier.color}22` }}
+              aria-live="polite"
+            >
+              <span className="font-mono-num text-base">{hud.killStreak}</span>
+              <span>{tier.label}</span>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Top Center: Timer & Boss Bar */}
