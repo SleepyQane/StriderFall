@@ -149,3 +149,30 @@
 .legendary-sheen {
   animation: legendary-sheen 2.8s ease-in-out infinite;
 }
+
+/* High-contrast keyboard focus and motion preferences for desktop + mobile accessibility. */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #fbbf24;
+  outline-offset: 3px;
+}
+
+@keyframes streak-pop {
+  0% { opacity: 0; transform: translateY(7px) scale(0.88); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.04); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.streak-pop {
+  animation: streak-pop 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
