@@ -442,6 +442,7 @@ export class StriderfallEngine {
   private flash: { id: number; color: string; timer: number } | null = null;
   private flashUid = 1;
   private lastMassiveHitTime = 0;
+  private lastCritVfxTime = 0;
   private runSummary: RunSummary | null = null;
   private enemyUid = 1;
   private dmgUid = 1;
@@ -2408,6 +2409,27 @@ export class StriderfallEngine {
     dmg = Math.max(1, Math.round(dmg));
     e.hp -= dmg;
     e.hitFlash = 0.1;
+
+    // Make high-value hits readable without flooding the arena with effects.
+    // A short global cooldown keeps multi-projectile weapons performant.
+    if (isCrit && this.runTime - this.lastCritVfxTime > 0.12) {
+      this.lastCritVfxTime = this.runTime;
+      const critColor = isSuperCrit ? 0xe879f9 : 0xfbbf24;
+      this.spawnSlashRing(
+        e.x,
+        e.z,
+        critColor,
+        0.35,
+        isSuperCrit ? 1.15 : 0.82,
+        isSuperCrit ? 2.9 : 2.15,
+        isSuperCrit ? 0.28 : 0.2,
+        e.bossId ? 3.35 : 0.28
+      );
+      if (isSuperCrit) {
+        this.spawnBurst(e.x, e.bossId ? 3.2 : 1.25, e.z, critColor, 8, 5.5);
+        this.triggerFlash('#e879f9', 0.1);
+      }
+    }
 
     if (dmg > this.highestHit) this.highestHit = dmg;
     if (dmg > this.save.stats.highestDamage) this.save.stats.highestDamage = dmg;
