@@ -4511,9 +4511,10 @@ export class StriderfallEngine {
           e.z += nz * e.speed * speedMult * dt;
           if (dist < 12 && e.aiTimer <= 0) {
             e.state = 'windup';
-            e.aiTimer = 0.52;
+            e.aiTimer = 0.62;
             e.chargeDirX = nx;
             e.chargeDirZ = nz;
+            this.spawnSlashRing(e.x, e.z, 0xfef08a, 0.35, 2.8, 1.0, 0.18);
           }
         } else if (e.state === 'windup') {
           e.bundle.mainMat.color.setHex(0xfef08a);
@@ -4530,18 +4531,25 @@ export class StriderfallEngine {
           }
         }
       } else if (e.type === 'spitter') {
-        const desired = 12;
-        if (dist > desired + 2) {
-          e.x += nx * e.speed * speedMult * dt;
-          e.z += nz * e.speed * speedMult * dt;
-        } else if (dist < desired - 3) {
-          e.x -= nx * e.speed * 0.7 * speedMult * dt;
-          e.z -= nz * e.speed * 0.7 * speedMult * dt;
-        }
+        const desired = 13;
+        // Hold a firing lane and strafe instead of walking directly into the
+        // player or standing still as a stationary turret.
+        const side = Math.sin(this.runTime * 0.9 + e.animSeed);
+        const tangentX = -nz * side;
+        const tangentZ = nx * side;
+        const approach = dist > desired + 2 ? 0.72 : dist < desired - 3 ? -0.72 : 0;
+        e.x += (nx * approach + tangentX * 0.34) * e.speed * speedMult * dt;
+        e.z += (nz * approach + tangentZ * 0.34) * e.speed * speedMult * dt;
         e.aiTimer -= dt;
-        if (e.aiTimer <= 0 && dist < 24) {
-          e.aiTimer = 2.4;
-          this.spawnEnemyOrb(e.x, e.z, nx * 10.5, nz * 10.5, e.damage, 0x86efac);
+        if (e.aiTimer <= 0 && dist < 27) {
+          e.aiTimer = 3.05;
+          this.spawnSlashRing(e.x, e.z, 0x86efac, 0.25, 1.35, 0.8, 0.16);
+          // Three-shot fan pressures dodging without making every projectile
+          // track the player perfectly.
+          for (const spread of [-0.18, 0, 0.18]) {
+            const a = Math.atan2(nz, nx) + spread;
+            this.spawnEnemyOrb(e.x, e.z, Math.cos(a) * 10.5, Math.sin(a) * 10.5, e.damage * 0.62, 0x86efac);
+          }
         }
       } else if (e.type === 'assassin') {
         e.aiTimer -= dt;
