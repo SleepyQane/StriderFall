@@ -1018,6 +1018,7 @@ export class StriderfallEngine {
     this.totalXpCollected = 0;
     this.flash = null;
     this.lastMassiveHitTime = 0;
+    this.lastCritVfxTime = 0;
     this.bossSpawnIndex = 0;
 
     if (this.currentMode === 'classic') {
@@ -4457,6 +4458,10 @@ export class StriderfallEngine {
           e.speed *= 1.24;
           this.showBanner(`${BOSSES[e.bossId].name} Enraged`, 'Phase 2 · Attacks intensify', '#ef4444');
           this.spawnSlashRing(e.x, e.z, 0xf43f5e, 1, 10, 1.3, 0.5);
+          this.spawnSlashRing(e.x, e.z, 0xfbbf24, 0.7, 5.5, 1.8, 0.42, 0.34);
+          this.spawnBurst(e.x, 3.2, e.z, 0xf43f5e, 28, 9);
+          this.triggerFlash('#ef4444', 0.28);
+          this.shakeIntensity = Math.max(this.shakeIntensity, 0.72);
           sound.playBossHorn();
         }
         e.aiTimer -= dt;
