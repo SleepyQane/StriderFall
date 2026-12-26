@@ -1,3 +1,4 @@
+import { attachSkeleton } from './worldModels';
 import * as THREE from 'three';
 import { getArmorTexture, getClothTexture, getFaceTexture } from './charTextures';
 import { attachHeroModel } from './heroModels';
@@ -804,6 +805,11 @@ function addSpiderLeg(
  * Insectoid Aliens, Undead/Zombies, Industrial Robots, and Eldritch Constructs.
  */
 export function buildEnemyModel(type: EnemyType): EnemyMeshBundle {
+  const r = __enemy(type);
+  attachSkeleton(r, type); return r;
+}
+
+function __enemy(type: EnemyType): EnemyMeshBundle {
   const def = ENEMY_ARCHETYPES[type];
   const group = new THREE.Group();
   const body = new THREE.Group();

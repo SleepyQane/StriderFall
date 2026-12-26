@@ -1,0 +1,101 @@
+import * as THREE from 'three';
+import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { EnemyMeshBundle } from './models';
+import type { EnemyType } from './types';
+
+const loader = new GLTFLoader();
+const cache = new Map<string, Promise<GLTF>>();
+function load(path: string) {
+  let p = cache.get(path);
+  if (!p) {
+    p = loader.loadAsync(import.meta.env.BASE_URL + 'models/' + path);
+    p.catch(() => cache.delete(path));
+    cache.set(path, p);
+  }
+  return p;
+}
+
+// Flyers keep their winged procedural model.
+const SKELETONS: Partial<Record<EnemyType, [string, number]>> = {
+  swarmer: ['Minion', 0xffffff], splitter: ['Minion', 0x9dffb0], exploder: ['Minion', 0xff7a50],
+  brute: ['Warrior', 0xffc9a0], shielded: ['Warrior', 0xa0c8ff], elite: ['Warrior', 0xffd35a],
+  miniboss: ['Warrior', 0xff6a6a], charger: ['Rogue', 0xffa070], assassin: ['Rogue', 0x9a8ac0],
+  spitter: ['Mage', 0xa8ff70], summoner: ['Mage', 0xd090ff], buffer: ['Mage', 0x70e8ff],
+};
+
+export function attachSkeleton(bundle: EnemyMeshBundle, type: EnemyType): void {
+  const cfg = SKELETONS[type];
+  if (!cfg) return;
+  const height = new THREE.Box3().setFromObject(bundle.body).getSize(new THREE.Vector3()).y;
+  const src = bundle.mainMat;
+  const baseHex = src.emissive.getHex();
+  const baseInt = src.emissiveIntensity;
+  load('Skeleton_' + cfg[0] + '.glb').then((gltf) => {
+    const model = clone(gltf.scene);
+    let mat: THREE.MeshStandardMaterial | undefined;
+    let driver: THREE.Mesh | undefined;
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (!mat) {
+        mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+        mat.color.setHex(cfg[1]);
+      }
+      mesh.material = mat;
+      if (mesh.name.endsWith('_Body')) driver = mesh;
+    });
+    for (const child of bundle.body.children) child.visible = false;
+    model.scale.setScalar(THREE.MathUtils.clamp(height / 2.3, 0.45, 2.2));
+    bundle.body.add(model);
+    if (!driver || !mat) return;
+
+    const mixer = new THREE.AnimationMixer(model);
+    const clip = THREE.AnimationClip.findByName(gltf.animations, 'Running_A') || gltf.animations[0];
+    const run = mixer.clipAction(clip).play();
+    run.time = Math.random() * clip.duration;
+    let last = performance.now();
+    const skin = mat;
+    driver.onBeforeRender = () => {
+      const now = performance.now();
+      const dt = (now - last) / 1000;
+      if (dt < 0.004) return;
+      last = now;
+      const hit = src.emissive.getHex() !== baseHex || src.emissiveIntensity > baseInt + 0.2;
+      skin.emissive.copy(src.emissive);
+      skin.emissiveIntensity = hit ? src.emissiveIntensity : 0;
+      mixer.update(Math.min(dt, 0.1));
+    };
+  }).catch((err) => console.warn('Enemy model failed to load', err));
+}
+
+export function swapTrees(world: THREE.Group, originals: THREE.Object3D[], matrices: THREE.Matrix4[], names: string[]): void {
+  if (!originals.length || !matrices.length) return;
+  let height = 0;
+  for (const o of originals) {
+    const geo = (o as THREE.InstancedMesh).geometry;
+    geo.computeBoundingBox();
+    height = Math.max(height, geo.boundingBox!.max.y);
+  }
+  Promise.all(names.map((n) => load('scenery/' + n + '.gltf'))).then((models) => {
+    if (originals[0].parent !== world) return; // map changed while loading
+    models.forEach((gltf, i) => {
+      gltf.scene.updateMatrixWorld(true);
+      let src: THREE.Mesh | undefined;
+      gltf.scene.traverse((o) => { if (!src && (o as THREE.Mesh).isMesh) src = o as THREE.Mesh; });
+      const mine = matrices.filter((_, k) => k % names.length === i);
+      if (!src || !mine.length) return;
+      const geo = src.geometry.clone().applyMatrix4(src.matrixWorld);
+      geo.computeBoundingBox();
+      const k = height / (geo.boundingBox!.max.y - geo.boundingBox!.min.y);
+      geo.scale(k, k, k);
+      const inst = new THREE.InstancedMesh(geo, (src.material as THREE.Material).clone(), mine.length);
+      mine.forEach((m, j) => inst.setMatrixAt(j, m));
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      inst.computeBoundingSphere();
+      world.add(inst);
+    });
+    for (const o of originals) o.visible = false;
+  }).catch((err) => console.warn('Tree models failed to load', err));
+}

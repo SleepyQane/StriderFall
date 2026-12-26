@@ -1,3 +1,4 @@
+import { swapTrees } from './worldModels';
 import * as THREE from 'three';
 import {
   ARENA_OUTER_RADIUS,
@@ -452,12 +453,14 @@ export function buildStylizedWorld(
       rockCols.push(new THREE.Color(rockPalette[Math.floor(rand() * rockPalette.length)]));
     }
 
+    const treeStart = worldGroup.children.length;
     finalizeInstanced(worldGroup, createInstanced(trunkGeo, barkMat, trunkMats.length), trunkMats);
     finalizeInstanced(worldGroup, createInstanced(pineCone1Geo, leafMat, pine1Mats.length), pine1Mats, pineCols);
     finalizeInstanced(worldGroup, createInstanced(pineCone2Geo, leafMat, pine2Mats.length), pine2Mats, pineCols);
     finalizeInstanced(worldGroup, createInstanced(pineCone3Geo, leafMat, pine3Mats.length), pine3Mats, pineCols);
     finalizeInstanced(worldGroup, createInstanced(roundCrownGeo, leafMat, roundMainMats.length), roundMainMats, roundCols);
     finalizeInstanced(worldGroup, createInstanced(roundPuffGeo, leafMat, roundPuffMats.length), roundPuffMats, roundPuffCols);
+    swapTrees(worldGroup, worldGroup.children.slice(treeStart), trunkMats, ['tree_pine_yellow_large', 'tree_pine_yellow_medium', 'tree_pine_orange_medium']);
     finalizeInstanced(worldGroup, createInstanced(bushGeo, leafMat, bushMats.length, true, true), bushMats, bushCols);
     finalizeInstanced(worldGroup, createInstanced(rockGeo, rockMat, rockMats.length, true, true), rockMats, rockCols);
     finalizeInstanced(worldGroup, createInstanced(logGeo, logMat, logMats.length, true, true), logMats);
@@ -863,8 +866,10 @@ export function buildStylizedWorld(
     finalizeInstanced(worldGroup, createInstanced(fenceRailGeo, ironMat, fenceRailMats.length), fenceRailMats);
     finalizeInstanced(worldGroup, createInstanced(fencePicketGeo, ironMat, fencePicketMats.length), fencePicketMats);
     finalizeInstanced(worldGroup, createInstanced(fencePostGeo, cryptWallMat, fencePostMats.length), fencePostMats);
+    const graveStart = worldGroup.children.length;
     finalizeInstanced(worldGroup, createInstanced(treeTrunkGeo, barkMat, trunkMats.length), trunkMats);
     finalizeInstanced(worldGroup, createInstanced(treeBranchGeo, barkMat, branchMats.length), branchMats);
+    swapTrees(worldGroup, worldGroup.children.slice(graveStart), trunkMats, ['tree_dead_large', 'tree_dead_medium', 'tree_dead_small']);
 
     // Sparse muted dead grass tufts around soil
     const tuftCount = 110;
