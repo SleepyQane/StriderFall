@@ -4592,19 +4592,32 @@ export class StriderfallEngine {
       // Fast neighbor separation
       const cx = Math.floor(e.x / cellSize);
       const cz = Math.floor(e.z / cellSize);
-      const key = (cx + 128) * 512 + (cz + 128);
-      const bucket = this.spatialGrid.get(key);
-      if (bucket) {
-        for (let b = 0; b < bucket.length; b++) {
-          const o = bucket[b];
-          if (o === e) continue;
-          const sx = e.x - o.x;
-          const sz = e.z - o.z;
-          const d2 = sx * sx + sz * sz;
-          const minR = e.radius + o.radius;
-          if (d2 < minR * minR && d2 > 0.0001) {
+      // Check adjacent cells too: same-cell-only separation lets crowds overlap
+      // at cell borders, then causes visible jitter as they fight for the same spot.
+      for (let gx = -1; gx <= 1; gx++) {
+        for (let gz = -1; gz <= 1; gz++) {
+          const key = (cx + gx + 128) * 512 + (cz + gz + 128);
+          const bucket = this.spatialGrid.get(key);
+          if (!bucket) continue;
+          for (let b = 0; b < bucket.length; b++) {
+            const o = bucket[b];
+            if (o === e || o.hp <= 0) continue;
+            const sx = e.x - o.x;
+            const sz = e.z - o.z;
+            const d2 = sx * sx + sz * sz;
+            const minR = e.radius + o.radius;
+            if (d2 >= minR * minR) continue;
+
+            // Deterministic direction for exact overlaps; random jitter here
+            // made enemies twitch differently from frame to frame.
+            if (d2 <= 0.0001) {
+              const angle = ((e.id * 0.754877666 + o.id * 0.569840296) % 1) * Math.PI * 2;
+              e.x += Math.cos(angle) * 0.12;
+              e.z += Math.sin(angle) * 0.12;
+              continue;
+            }
             const d = Math.sqrt(d2);
-            const push = (minR - d) * 0.35;
+            const push = Math.min(0.55, (minR - d) * 0.32);
             e.x += (sx / d) * push;
             e.z += (sz / d) * push;
           }
@@ -4644,8 +4657,10 @@ export class StriderfallEngine {
             b.baseY + Math.sin(this.runTime * b.speed + e.animSeed + b.phase) * b.amp;
         }
       }
-      // Player contact damage (jumping high lets you vault cleanly over enemies!)
-      if (dist < e.radius + 0.62 && this.playerY < 1.35) {
+      // Recheck after movement and separation so stale pre-move distance
+      // cannot apply contact damage from several units away.
+      const contactDist = Math.hypot(this.playerX - e.x, this.playerZ - e.z);
+      if (contactDist < e.radius + 0.62 && this.playerY < 1.35) {
         this.damagePlayer(e.damage);
       }
     }
