@@ -33,6 +33,10 @@ export function attachSkeleton(bundle: EnemyMeshBundle, type: EnemyType): void {
   const baseHex = src.emissive.getHex();
   const baseInt = src.emissiveIntensity;
   load('Skeleton_' + cfg[0] + '.glb').then((gltf) => {
+    // Enemies can die or leave the scene while their shared GLB is loading.
+    // Never attach late models to removed entities.
+    if (!bundle.group.parent || !bundle.body.parent) return;
+
     const model = clone(gltf.scene);
     let mat: THREE.MeshStandardMaterial | undefined;
     let driver: THREE.Mesh | undefined;
@@ -50,13 +54,16 @@ export function attachSkeleton(bundle: EnemyMeshBundle, type: EnemyType): void {
       mesh.material = mat;
       if (mesh.name.endsWith('_Body')) driver = mesh;
     });
-    for (const child of bundle.body.children) child.visible = false;
+    // Keep the procedural fallback visible unless the replacement has a usable
+    // body driver and animation. This avoids invisible enemies on partial assets.
+    const clip = THREE.AnimationClip.findByName(gltf.animations, 'Running_A') || gltf.animations[0];
+    if (!driver || !mat || !clip) return;
+
     model.scale.setScalar(THREE.MathUtils.clamp(height / 2.3, 0.45, 2.2));
     bundle.body.add(model);
-    if (!driver || !mat) return;
+    for (const child of bundle.body.children) if (child !== model) child.visible = false;
 
     const mixer = new THREE.AnimationMixer(model);
-    const clip = THREE.AnimationClip.findByName(gltf.animations, 'Running_A') || gltf.animations[0];
     const run = mixer.clipAction(clip).play();
     run.time = Math.random() * clip.duration;
     let last = performance.now();
