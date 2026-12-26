@@ -2,6 +2,7 @@ import { attachSkeleton } from './worldModels';
 import * as THREE from 'three';
 import { getArmorTexture, getClothTexture, getFaceTexture } from './charTextures';
 import { attachHeroModel } from './heroModels';
+import { applyFresnelRim } from './graphics';
 import { BOSSES, ENEMY_ARCHETYPES } from './data';
 import { BossId, CharacterDef, EnemyType, MapId } from './types';
 
@@ -745,6 +746,9 @@ export function buildPlayerModel(charDef: CharacterDef): PlayerRig {
     rightArm: rightArmRig.pivot,
     wings,
   };
+  for (const fm of rig.flashMaterials) {
+    applyFresnelRim(fm, charDef.accentHex, 0.4, 3.1);
+  }
   attachHeroModel(rig, charDef.id);
   return rig;
 }
@@ -806,6 +810,7 @@ function addSpiderLeg(
  */
 export function buildEnemyModel(type: EnemyType): EnemyMeshBundle {
   const r = __enemy(type);
+  applyFresnelRim(r.mainMat, ENEMY_ARCHETYPES[type].colorHex, 0.34, 3.3);
   attachSkeleton(r, type); return r;
 }
 
@@ -1396,7 +1401,8 @@ export function buildBossModel(bossId: BossId): EnemyMeshBundle {
   group.add(body);
 
   const mainMat = makeMat(def.colorHex, bossId === 'cinder_colossus' ? 0.58 : 0.74, bossId === 'glacial_leviathan' ? 0.35 : 0.25);
-  const accentMat = makeMat(def.accentHex, 0.18, 0.42, def.accentHex, 1.05);
+  applyFresnelRim(mainMat, def.accentHex, 0.45, 2.9);
+  const accentMat = makeMat(def.accentHex, 0.14, 0.42, def.accentHex, 1.45);
   const darkMat = makeMat(0x18171c, 0.55, 0.55);
   const steelMat = makeMat(0x475569, 0.35, 0.82);
   const boneMat = makeMat(0xcfc2ab, 0.85, 0.04);
@@ -1850,8 +1856,8 @@ export function buildBiomeArch(mapId: MapId): THREE.Group {
 
 export function buildChestModel(): { group: THREE.Group; lid: THREE.Group; beam: THREE.Mesh } {
   const group = new THREE.Group();
-  const wood = makeMat(0x7c4a21, 0.72, 0.08);
-  const gold = makeMat(0xfbbf24, 0.28, 0.85, 0xf59e0b, 0.35);
+  const wood = makeMat(0x7c4a21, 0.9, 0.04);
+  const gold = makeMat(0xfbbf24, 0.24, 0.88, 0xf59e0b, 0.42);
 
   const box = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.82, 1.05), wood);
   box.position.y = 0.41;
@@ -1911,7 +1917,7 @@ export function buildShrineModel(colorHex: number): {
 
   const crystal = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.68, 0),
-    makeMat(colorHex, 0.18, 0.2, colorHex, 1.35)
+    makeMat(colorHex, 0.1, 0.18, colorHex, 1.85)
   );
   crystal.position.y = 3.15;
   crystal.scale.set(0.8, 1.45, 0.8);
@@ -1950,8 +1956,8 @@ export function buildArtifactModel(
 ): { group: THREE.Group; core: THREE.Object3D; halo: THREE.Mesh } {
   const group = new THREE.Group();
   const core = new THREE.Group();
-  const emissiveMat = makeMat(colorHex, 0.16, 0.4, colorHex, 1.45);
-  const goldMat = makeMat(0xfde68a, 0.2, 0.85, 0xfbbf24, 0.45);
+  const emissiveMat = makeMat(colorHex, 0.1, 0.32, colorHex, 1.85);
+  const goldMat = makeMat(0xfde68a, 0.2, 0.9, 0xfbbf24, 0.52);
 
   switch (kind) {
     case 'magnet_core': {

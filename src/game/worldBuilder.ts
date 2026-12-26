@@ -10,7 +10,7 @@ import {
   MapDef,
   MapId,
 } from './types';
-import { createGroundPBRMaps, createSkyDome } from './textures';
+import { createContactShadowTexture, createGroundPBRMaps, createRockPBRMaps, createSkyDome } from './textures';
 
 export interface WorldObstacle {
   x: number;
@@ -27,12 +27,18 @@ export interface GrassInstanceData {
   phase: number;
 }
 
+export interface NormalMapBinding {
+  mat: THREE.MeshStandardMaterial;
+  normalMap: THREE.Texture;
+}
+
 export interface BuiltWorldResult {
   skyDome: THREE.Mesh;
   obstacles: WorldObstacle[];
   grassInst: THREE.InstancedMesh | null;
   grassBases: GrassInstanceData[];
   ambientParticles: THREE.Points | null;
+  normalBindings: NormalMapBinding[];
 }
 
 function makeSeededRand(seed: number): () => number {
@@ -43,10 +49,34 @@ function makeSeededRand(seed: number): () => number {
   };
 }
 
+function hash2w(ix: number, iz: number, seed: number): number {
+  let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1442695041);
+  n = (n ^ (n >>> 13)) | 0;
+  n = Math.imul(n, 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function valueNoise2(x: number, z: number, seed: number): number {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const a = hash2w(ix, iz, seed);
+  const b = hash2w(ix + 1, iz, seed);
+  const c = hash2w(ix, iz + 1, seed);
+  const d = hash2w(ix + 1, iz + 1, seed);
+  return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uz;
+}
+
+/** Multi-octave world-space FBM value noise returning roughly [-1, 1] with no grid/hex repetition. */
 function fbm2(x: number, z: number, seed: number): number {
-  const a = Math.sin(x * 0.045 + seed) * Math.cos(z * 0.042 - seed * 0.7);
-  const b = Math.sin(x * 0.095 - z * 0.088 + seed * 1.4) * 0.5;
-  return (a + b) / 1.5; // -1..1
+  const s = seed | 0;
+  const n1 = valueNoise2(x * 0.032, z * 0.032, s);
+  const n2 = valueNoise2(x * 0.074, z * 0.074, s + 101) * 0.5;
+  const n3 = valueNoise2(x * 0.16, z * 0.16, s + 313) * 0.25;
+  return ((n1 + n2 + n3) / 1.75) * 2 - 1;
 }
 
 function createInstanced(
@@ -95,18 +125,32 @@ function finalizeInstanced(
 export function buildStylizedWorld(
   worldGroup: THREE.Group,
   map: MapDef,
-  maxAniso: number
+  maxAniso: number,
+  useNormalMaps = true
 ): BuiltWorldResult {
   const mapId: MapId = map.id;
   const isDesert = mapId === 'volcanic_wasteland';
   const isGraveyard = mapId === 'frozen_abyss' || mapId === 'corrupted_void';
   const isForest = !isDesert && !isGraveyard;
+  const biomeStyle: 'forest' | 'desert' | 'graveyard' = isDesert
+    ? 'desert'
+    : isGraveyard
+    ? 'graveyard'
+    : 'forest';
 
   const seed = isDesert ? 9001 : isGraveyard ? 4407 : 1337;
   const rand = makeSeededRand(seed);
   const obstacles: WorldObstacle[] = [];
   const grassBases: GrassInstanceData[] = [];
+  const normalBindings: NormalMapBinding[] = [];
+  const aoMatrices: THREE.Matrix4[] = [];
   let grassInst: THREE.InstancedMesh | null = null;
+
+  // Register a ground/rock material so graphicsQuality='low' can disable normal maps live
+  const registerNormal = (mat: THREE.MeshStandardMaterial, normalMap: THREE.Texture) => {
+    normalBindings.push({ mat, normalMap });
+    mat.normalMap = useNormalMaps ? normalMap : null;
+  };
 
   // 1. Clean gradient sky dome matching fog seamlessly at the horizon
   const skyDome = createSkyDome(map);
@@ -144,14 +188,28 @@ export function buildStylizedWorld(
     cHigh.setHex(0x626b5c); // slightly lighter mossy mound top
   }
 
+  const rockMaps = createRockPBRMaps(biomeStyle, maxAniso);
+  const cDirt = new THREE.Color();
+  if (isForest) {
+    cDirt.setHex(0x8c7a56); // subtle worn earth patches in grass
+  } else if (isDesert) {
+    cDirt.setHex(0xc49257); // wind-swept darker sand patches
+  } else {
+    cDirt.setHex(0x3f433c); // damp loam patches
+  }
+
   for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i);
     const vz = posAttr.getZ(i);
     const vy = getTerrainHeightAt(vx, vz, mapId);
     posAttr.setY(i, vy);
 
-    const n = fbm2(vx, vz, seed * 0.01) * 0.5 + 0.5;
-    tmpCol.copy(cMain).lerp(cAlt, n * 0.72);
+    const n = fbm2(vx, vz, seed) * 0.5 + 0.5;
+    const nPatch = fbm2(vx + 53, vz - 37, seed + 77) * 0.5 + 0.5;
+    tmpCol.copy(cMain).lerp(cAlt, n * 0.78);
+    if (nPatch > 0.62) {
+      tmpCol.lerp(cDirt, (nPatch - 0.62) * (isDesert ? 0.65 : 0.72));
+    }
 
     // Blend elevated hills / plateau tops for natural height readability
     const elevT = THREE.MathUtils.clamp((vy - 1.2) / 3.0, 0, 1);
@@ -160,7 +218,7 @@ export function buildStylizedWorld(
     // Blend dirt / gravel trails cleanly onto ground
     const pathF = getTerrainPathFactor(vx, vz, mapId);
     if (pathF > 0.01) {
-      tmpCol.lerp(cPath, pathF * (isDesert ? 0.52 : 0.86));
+      tmpCol.lerp(cPath, pathF * (isDesert ? 0.54 : 0.88));
     }
 
     // Slight natural rim darkening near outer boundary trees/cliffs
@@ -168,7 +226,7 @@ export function buildStylizedWorld(
     const r = Math.hypot(vx, vz);
     const rimFade = THREE.MathUtils.clamp((r - (rim - 8)) / 18, 0, 1);
     if (rimFade > 0) {
-      tmpCol.lerp(cAlt, rimFade * 0.4);
+      tmpCol.lerp(cAlt, rimFade * 0.42);
     }
 
     colorArray[i * 3] = tmpCol.r;
@@ -182,14 +240,14 @@ export function buildStylizedWorld(
 
   const groundMat = new THREE.MeshStandardMaterial({
     map: groundMaps.albedo,
-    bumpMap: groundMaps.bump,
-    bumpScale: isDesert ? 0.24 : 0.3,
+    normalScale: new THREE.Vector2(isDesert ? 0.9 : 1.05, isDesert ? 0.9 : 1.05),
     roughnessMap: groundMaps.roughness,
-    roughness: 0.94,
+    roughness: 1.0,
     metalness: 0.02,
     vertexColors: true,
-    flatShading: true,
+    flatShading: false,
   });
+  registerNormal(groundMat, groundMaps.normal);
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.receiveShadow = true;
   worldGroup.add(ground);
@@ -253,6 +311,20 @@ export function buildStylizedWorld(
     list.push(m.clone());
   };
 
+  // Record a soft contact shadow AO decal flat on the terrain under trees, rocks, etc.
+  const addAO = (x: number, z: number, radius: number, stretchZ = radius) => {
+    const gy = getTerrainHeightAt(x, z, mapId);
+    // Align decal slightly with local terrain slope so decals never clip or float on hills
+    const eps = 0.65;
+    const hL = getTerrainHeightAt(x - eps, z, mapId);
+    const hR = getTerrainHeightAt(x + eps, z, mapId);
+    const hD = getTerrainHeightAt(x, z - eps, mapId);
+    const hU = getTerrainHeightAt(x, z + eps, mapId);
+    const tiltZ = Math.atan2(hR - hL, eps * 2);
+    const tiltX = -Math.atan2(hU - hD, eps * 2);
+    pushMat(aoMatrices, x, gy + 0.045, z, -Math.PI * 0.5 + tiltX, 0, tiltZ, radius * 2, stretchZ * 2, 1);
+  };
+
   // Create natural cluster anchors spaced around the arena leaving wide fighting lanes
   const makeClusters = (count: number, minR: number, maxR: number): Array<{ x: number; z: number }> => {
     const centers: Array<{ x: number; z: number }> = [];
@@ -314,11 +386,20 @@ export function buildStylizedWorld(
     const mossCapGeo = new THREE.BoxGeometry(1.3, 0.16, 0.46);
     mossCapGeo.translate(0, 0.55, 0);
 
-    const barkMat = new THREE.MeshStandardMaterial({ color: 0x6c4c34, roughness: 0.94, flatShading: true });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, flatShading: true });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true });
-    const logMat = new THREE.MeshStandardMaterial({ color: 0x735237, roughness: 0.95, flatShading: true });
-    const mossMat = new THREE.MeshStandardMaterial({ color: 0x5c9c48, roughness: 0.92, flatShading: true });
+    const barkMat = new THREE.MeshStandardMaterial({ color: 0x6c4c34, roughness: 0.95, metalness: 0.0, flatShading: true });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0, flatShading: true });
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: rockMaps.albedo,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: rockMaps.roughness,
+      roughness: 1.0,
+      metalness: 0.04,
+      flatShading: true,
+    });
+    registerNormal(rockMat, rockMaps.normal);
+    const logMat = new THREE.MeshStandardMaterial({ color: 0x735237, roughness: 0.96, metalness: 0.0, flatShading: true });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x5c9c48, roughness: 0.94, metalness: 0.0, flatShading: true });
 
     const trunkMats: THREE.Matrix4[] = [];
     const pine1Mats: THREE.Matrix4[] = [];
@@ -373,6 +454,7 @@ export function buildStylizedWorld(
         const rot = rand() * Math.PI * 2;
         if (rand() > 0.42) addPine(tx, tz, sc, rot);
         else addRound(tx, tz, sc, rot);
+        addAO(tx, tz, 2.55 * sc);
         obstacles.push({ x: tx, z: tz, r: 0.95 * sc, camR: 2.15 * sc });
       }
       // Companion bushes & boulders around grove base
@@ -386,6 +468,7 @@ export function buildStylizedWorld(
         const s = 0.72 + rand() * 0.6;
         pushMat(bushMats, bx, by, bz, 0, rand() * Math.PI * 2, 0, s, s * (0.85 + rand() * 0.3), s);
         bushCols.push(new THREE.Color(bushPalette[Math.floor(rand() * bushPalette.length)]));
+        addAO(bx, bz, 1.15 * s);
       }
       if (rand() > 0.25) {
         const rx = g.x + (rand() - 0.5) * 10;
@@ -395,6 +478,7 @@ export function buildStylizedWorld(
           const ry = getTerrainHeightAt(rx, rz, mapId) - 0.22;
           pushMat(rockMats, rx, ry, rz, 0, rand() * Math.PI * 2, 0, rs * 1.15, rs * 0.85, rs);
           rockCols.push(new THREE.Color(rockPalette[Math.floor(rand() * rockPalette.length)]));
+          addAO(rx, rz, 1.65 * rs);
           obstacles.push({ x: rx, z: rz, r: 1.05 * rs, camR: 1.55 * rs });
         }
       }
@@ -407,6 +491,7 @@ export function buildStylizedWorld(
       const rs = 1.05 + rand() * 0.55;
       pushMat(rockMats, rx, getTerrainHeightAt(rx, rz, mapId) - 0.28, rz, 0, rand() * Math.PI * 2, 0, rs * 1.2, rs * 0.9, rs);
       rockCols.push(new THREE.Color(rockPalette[Math.floor(rand() * rockPalette.length)]));
+      addAO(rx, rz, 1.85 * rs);
       obstacles.push({ x: rx, z: rz, r: 1.25 * rs, camR: 1.8 * rs });
     }
     for (let i = 0; i < 12; i++) {
@@ -419,6 +504,7 @@ export function buildStylizedWorld(
       const rot = rand() * Math.PI * 2;
       pushMat(logMats, lx, ly, lz, 0, rot, 0, 0.95 + rand() * 0.4, 0.9, 0.95);
       pushMat(mossMats, lx, ly, lz, 0, rot, 0, 0.9, 1, 1);
+      addAO(lx, lz, 1.4);
     }
 
     // Dense natural pine forest wall & low mossy cliff rocks marking the map edge
@@ -528,10 +614,28 @@ export function buildStylizedWorld(
     rockGeo.scale(1.28, 0.68, 1.0);
     rockGeo.translate(0, 0.38, 0);
 
-    const mesaMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, flatShading: true });
-    const cactusMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, flatShading: true });
-    const shrubMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
-    const ruinMat = new THREE.MeshStandardMaterial({ color: 0xd1b388, roughness: 0.9, flatShading: true });
+    const mesaMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: rockMaps.albedo,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: rockMaps.roughness,
+      roughness: 1.0,
+      metalness: 0.03,
+      flatShading: true,
+    });
+    registerNormal(mesaMat, rockMaps.normal);
+    const cactusMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.0, flatShading: true });
+    const shrubMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0.0, flatShading: true });
+    const ruinMat = new THREE.MeshStandardMaterial({
+      color: 0xd1b388,
+      map: rockMaps.albedo,
+      normalScale: new THREE.Vector2(1.05, 1.05),
+      roughnessMap: rockMaps.roughness,
+      roughness: 1.0,
+      metalness: 0.04,
+      flatShading: true,
+    });
+    registerNormal(ruinMat, rockMaps.normal);
 
     const mesaBodyMats: THREE.Matrix4[] = [];
     const mesaCapMats: THREE.Matrix4[] = [];
@@ -564,6 +668,7 @@ export function buildStylizedWorld(
       mesaCapCols.push(new THREE.Color(capPal[Math.floor(rand() * capPal.length)]));
       if (collide) {
         const rMax = Math.max(sx, sz) * 4.2;
+        addAO(x, z, rMax * 1.18);
         obstacles.push({ x, z, r: rMax, camR: rMax + 0.9 });
       }
     };
@@ -599,6 +704,7 @@ export function buildStylizedWorld(
           if (!isClear(rx, rz, 2.5)) continue;
           const hScale = 0.65 + rand() * 0.85;
           pushMat(ruinColMats, rx, getTerrainHeightAt(rx, rz, mapId) - 0.15, rz, (rand() - 0.5) * 0.12, rand() * Math.PI, (rand() - 0.5) * 0.1, 1, hScale, 1);
+          addAO(rx, rz, 1.25);
           obstacles.push({ x: rx, z: rz, r: 0.72, camR: 1.35 });
         }
         for (let k = 0; k < 2; k++) {
@@ -607,6 +713,7 @@ export function buildStylizedWorld(
           if (!isClear(bx, bz, 2.5)) continue;
           const rot = rand() * Math.PI;
           pushMat(ruinBlockMats, bx, getTerrainHeightAt(bx, bz, mapId) - 0.14, bz, 0, rot, 0, 1 + rand() * 0.6, 0.8 + rand() * 0.5, 1);
+          addAO(bx, bz, 1.55);
           obstacles.push({ x: bx, z: bz, r: 1.15, camR: 1.6 });
         }
       } else {
@@ -622,6 +729,7 @@ export function buildStylizedWorld(
           if (!isClear(cx, cz, 2.5)) continue;
           const sc = 0.82 + rand() * 0.48;
           addCactus(cx, cz, sc, rand() * Math.PI * 2);
+          addAO(cx, cz, 1.05 * sc);
           obstacles.push({ x: cx, z: cz, r: 0.58 * sc, camR: 1.2 * sc });
         }
       }
@@ -649,11 +757,13 @@ export function buildStylizedWorld(
       if (i % 2 === 0) {
         const sc = 0.85 + rand() * 0.42;
         addCactus(x, z, sc, rand() * Math.PI * 2);
+        addAO(x, z, 1.05 * sc);
         obstacles.push({ x, z, r: 0.55 * sc, camR: 1.15 * sc });
       } else {
         const rs = 0.8 + rand() * 0.65;
         pushMat(rockMats, x, getTerrainHeightAt(x, z, mapId) - 0.2, z, 0, rand() * Math.PI * 2, 0, rs * 1.2, rs * 0.85, rs);
         rockCols.push(new THREE.Color(rockPal[Math.floor(rand() * rockPal.length)]));
+        addAO(x, z, 1.6 * rs);
         obstacles.push({ x, z, r: 1.05 * rs, camR: 1.55 * rs });
       }
     }
@@ -709,12 +819,30 @@ export function buildStylizedWorld(
     const treeBranchGeo = new THREE.CylinderGeometry(0.08, 0.2, 2.35, 5);
     treeBranchGeo.translate(0, 1.1, 0);
 
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true });
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0x363b42, roughness: 0.55, metalness: 0.55, flatShading: true });
-    const barkMat = new THREE.MeshStandardMaterial({ color: 0x564e48, roughness: 0.94, flatShading: true });
-    const cryptWallMat = new THREE.MeshStandardMaterial({ color: 0x767d85, roughness: 0.9, flatShading: true });
-    const cryptRoofMat = new THREE.MeshStandardMaterial({ color: 0x4b535c, roughness: 0.88, flatShading: true });
-    const cryptDoorMat = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.95 });
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: rockMaps.albedo,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: rockMaps.roughness,
+      roughness: 1.0,
+      metalness: 0.04,
+      flatShading: true,
+    });
+    registerNormal(stoneMat, rockMaps.normal);
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x363b42, roughness: 0.42, metalness: 0.72, flatShading: true });
+    const barkMat = new THREE.MeshStandardMaterial({ color: 0x564e48, roughness: 0.96, metalness: 0.0, flatShading: true });
+    const cryptWallMat = new THREE.MeshStandardMaterial({
+      color: 0x767d85,
+      map: rockMaps.albedo,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughnessMap: rockMaps.roughness,
+      roughness: 1.0,
+      metalness: 0.04,
+      flatShading: true,
+    });
+    registerNormal(cryptWallMat, rockMaps.normal);
+    const cryptRoofMat = new THREE.MeshStandardMaterial({ color: 0x4b535c, roughness: 0.88, metalness: 0.06, flatShading: true });
+    const cryptDoorMat = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.65, metalness: 0.4 });
 
     const graveSlabMats: THREE.Matrix4[] = [];
     const graveSlabCols: THREE.Color[] = [];
@@ -792,6 +920,7 @@ export function buildStylizedWorld(
       g.position.set(x, getTerrainHeightAt(x, z, mapId) - 0.16, z);
       g.rotation.y = rot;
       worldGroup.add(g);
+      addAO(x, z, 4.15);
       obstacles.push({ x, z, r: 3.15, camR: 3.9 });
     };
 
@@ -827,6 +956,7 @@ export function buildStylizedWorld(
             pushMat(crossVMats, gx, gy, gz, tiltX, plotAngle, tiltZ, 1, 0.9 + rand() * 0.25, 1);
             pushMat(crossHMats, gx, gy, gz, tiltX, plotAngle, tiltZ, 1, 1, 1);
           }
+          addAO(gx, gz, 0.85);
         }
       }
       // Short iron fence edge flanking each plot
@@ -839,6 +969,7 @@ export function buildStylizedWorld(
       if (isClear(tx, tz, 3.2)) {
         const sc = 0.9 + rand() * 0.42;
         addBareTree(tx, tz, sc, rand() * Math.PI * 2);
+        addAO(tx, tz, 2.0 * sc);
         obstacles.push({ x: tx, z: tz, r: 0.72 * sc, camR: 1.55 * sc });
       }
     }
@@ -906,7 +1037,24 @@ export function buildStylizedWorld(
     worldGroup.add(grassInst);
   }
 
-  // 3. Subtle natural ambient motes (pollen in Forest, warm dust in Desert, cool mist specks in Graveyard)
+  // 3. Instanced soft contact shadow AO decals under all static props (1 draw call!)
+  if (aoMatrices.length > 0) {
+    const aoGeo = new THREE.PlaneGeometry(1, 1);
+    const aoTex = createContactShadowTexture();
+    const aoMat = new THREE.MeshBasicMaterial({
+      map: aoTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: isGraveyard ? 0.58 : 0.46,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const aoInst = createInstanced(aoGeo, aoMat, aoMatrices.length, false, false);
+    finalizeInstanced(worldGroup, aoInst, aoMatrices);
+  }
+
+  // 4. Subtle natural ambient motes (pollen in Forest, warm dust in Desert, cool mist specks in Graveyard)
   const moteCount = 70;
   const positions = new Float32Array(moteCount * 3);
   for (let i = 0; i < moteCount; i++) {
@@ -931,5 +1079,6 @@ export function buildStylizedWorld(
     grassInst,
     grassBases,
     ambientParticles,
+    normalBindings,
   };
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { PlayerRig } from './models';
+import { applyFresnelRim, tuneActorMaterialRoughness } from './graphics';
 
 // KayKit Adventurers (CC0). gear lists the only optional meshes each hero shows.
 const HEROES: Record<string, { file: string; gear: string[]; tint: number; attack: string }> = {
@@ -40,6 +41,8 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
       mesh.frustumCulled = false;
       const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
       mat.color.setHex(cfg.tint);
+      tuneActorMaterialRoughness(mat, mesh.name);
+      applyFresnelRim(mat, cfg.tint, 0.42, 3.0);
       mesh.material = mat;
       rig.flashMaterials.push(mat);
     }

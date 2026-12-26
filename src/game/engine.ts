@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { sound } from './audio';
 import { cgGameplayStart, cgGameplayStop, cgHappyTime } from './crazygames';
 import {
@@ -35,7 +39,8 @@ import {
   PlayerRig,
 } from './models';
 import { createContactShadowTexture } from './textures';
-import { buildStylizedWorld, GrassInstanceData, WorldObstacle } from './worldBuilder';
+import { setFresnelRimEnabled } from './graphics';
+import { buildStylizedWorld, GrassInstanceData, NormalMapBinding, WorldObstacle } from './worldBuilder';
 import {
   ActiveArtifactBuff,
   ActiveSynergyState,
@@ -89,7 +94,6 @@ interface EnemyEntity {
   xp: number;
   gold: number;
   bundle: EnemyMeshBundle;
-  shadow: THREE.Mesh;
   hitFlash: number;
   freezeTimer: number;
   aiTimer: number;
@@ -265,6 +269,23 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+function hdrColor(hex: number, mult = 1.55): THREE.Color {
+  return new THREE.Color(hex).multiplyScalar(mult);
+}
+
+// Pre-allocated helpers for zero-GC texel-snapped sun shadow follow & instanced enemy shadows
+const _sunDir = new THREE.Vector3(28, 26, 14).normalize();
+const _worldUp = new THREE.Vector3(0, 1, 0);
+const _sunRight = new THREE.Vector3().crossVectors(_worldUp, _sunDir).normalize();
+const _sunUp = new THREE.Vector3().crossVectors(_sunDir, _sunRight).normalize();
+const _sunTarget = new THREE.Vector3();
+const _shMat = new THREE.Matrix4();
+const _shPos = new THREE.Vector3();
+const _shQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI * 0.5);
+const _shScale = new THREE.Vector3();
+const MAX_ENEMY_SHADOWS = 220;
+const SHADOW_FRUSTUM_HALF = 34;
+
 export class StriderfallEngine {
   private container: HTMLElement;
   private onHud: (snapshot: HudSnapshot) => void;
@@ -273,6 +294,11 @@ export class StriderfallEngine {
 
   private isSoftwareGl: boolean;
   private renderer: THREE.WebGLRenderer;
+  private composer: EffectComposer | null = null;
+  private composerRT: THREE.WebGLRenderTarget | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private useBloom = false;
+  private currentShadowMapSize = 1024;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private sunLight: THREE.DirectionalLight;
@@ -290,8 +316,10 @@ export class StriderfallEngine {
   private floatingProps: Array<{ obj: THREE.Object3D; baseY: number; phase: number; speed: number }> = [];
   private grassInst: THREE.InstancedMesh | null = null;
   private grassBases: GrassInstanceData[] = [];
+  private normalBindings: NormalMapBinding[] = [];
   private lavaPatches: LavaPatch[] = [];
   private propObstacles: WorldObstacle[] = [];
+  private enemyShadowInst!: THREE.InstancedMesh;
 
   // Shared geometries & materials for pooling/performance (compact, readable pickups distinct from scenery)
   private gemGeo = new THREE.OctahedronGeometry(0.24, 0);
@@ -471,8 +499,7 @@ export class StriderfallEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
-    this.applyQualitySettings();
+    this.renderer.toneMappingExposure = 1.05;
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
@@ -494,19 +521,20 @@ export class StriderfallEngine {
     this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight(0xcfe2e8, 1.75);
-    this.sunLight.position.set(28, 25, 14);
+    this.sunLight.position.copy(_sunDir).multiplyScalar(42);
     this.sunLight.castShadow = !this.isSoftwareGl;
     this.sunLight.shadow.mapSize.width = 1024;
     this.sunLight.shadow.mapSize.height = 1024;
-    this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 95;
-    const d = 32;
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 110;
+    const d = SHADOW_FRUSTUM_HALF;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.03;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.028;
+    this.sunLight.shadow.radius = 2.8;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -532,8 +560,36 @@ export class StriderfallEngine {
       map: this.shadowTex,
       transparent: true,
       depthWrite: false,
-      opacity: 0.65,
+      opacity: 0.6,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
+    // Single instanced contact shadow AO decal buffer for all enemies & bosses (1 draw call!)
+    this.enemyShadowInst = new THREE.InstancedMesh(this.shadowGeo, this.shadowMat, MAX_ENEMY_SHADOWS);
+    this.enemyShadowInst.count = 0;
+    this.enemyShadowInst.frustumCulled = false;
+    this.scene.add(this.enemyShadowInst);
+
+    // HDR post-processing composer: linear HalfFloat render target -> selective UnrealBloomPass -> OutputPass (single ACESFilmic tone map)
+    if (!this.isSoftwareGl) {
+      this.composerRT = new THREE.WebGLRenderTarget(width, height, {
+        type: THREE.HalfFloatType,
+        samples: 0,
+      });
+      this.composer = new EffectComposer(this.renderer, this.composerRT);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5))),
+        0.34,
+        0.35,
+        1.08
+      );
+      this.composer.addPass(this.bloomPass);
+      this.composer.addPass(new OutputPass());
+    }
+
+    this.applyQualitySettings();
 
     this.projGeoDagger.rotateX(Math.PI * 0.5);
     this.projGeoBoomerang.rotateX(Math.PI * 0.5);
@@ -560,12 +616,53 @@ export class StriderfallEngine {
 
   private applyQualitySettings(): void {
     const q = this.save.settings.graphicsQuality;
-    const dprCap = q === 'high' ? 2 : q === 'medium' ? 1.5 : 1;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap));
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl && q !== 'low';
+    const isLow = q === 'low';
+    const isHigh = q === 'high';
+    const dprCap = isHigh ? 2 : q === 'medium' ? 1.5 : 1;
+    const dpr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap);
+    this.renderer.setPixelRatio(dpr);
+
+    const shadowsOn = !this.isSoftwareGl && !isLow;
+    this.renderer.shadowMap.enabled = shadowsOn;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     if (this.sunLight) {
-      this.sunLight.castShadow = !this.isSoftwareGl && q !== 'low';
+      this.sunLight.castShadow = shadowsOn;
+      const desiredSize = isHigh ? 2048 : 1024;
+      this.sunLight.shadow.radius = isHigh ? 3.5 : 2.5;
+      if (shadowsOn && this.sunLight.shadow.mapSize.width !== desiredSize) {
+        this.sunLight.shadow.mapSize.set(desiredSize, desiredSize);
+        if (this.sunLight.shadow.map) {
+          this.sunLight.shadow.map.dispose();
+          this.sunLight.shadow.map = null;
+        }
+        this.sunLight.shadow.needsUpdate = true;
+      }
+      this.currentShadowMapSize = desiredSize;
+    }
+
+    // Low disables Fresnel rim outline, normal maps, and bloom for maximum smoothness
+    setFresnelRimEnabled(!isLow);
+    for (let i = 0; i < this.normalBindings.length; i++) {
+      const nb = this.normalBindings[i];
+      const nextMap = isLow ? null : nb.normalMap;
+      if (nb.mat.normalMap !== nextMap) {
+        nb.mat.normalMap = nextMap;
+        nb.mat.needsUpdate = true;
+      }
+    }
+
+    this.useBloom = !this.isSoftwareGl && !isLow && this.composer !== null;
+    if (this.bloomPass) {
+      this.bloomPass.enabled = this.useBloom;
+      this.bloomPass.strength = isHigh ? 0.38 : 0.25;
+      this.bloomPass.radius = isHigh ? 0.38 : 0.3;
+      this.bloomPass.threshold = 1.08;
+    }
+    if (this.composer) {
+      const w = Math.max(1, this.container.clientWidth);
+      const h = Math.max(1, this.container.clientHeight);
+      this.composer.setPixelRatio(dpr);
+      this.composer.setSize(w, h);
     }
   }
 
@@ -607,6 +704,12 @@ export class StriderfallEngine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+    }
   };
 
   private handleBlur = () => {
@@ -1234,9 +1337,9 @@ export class StriderfallEngine {
       const mat = new THREE.MeshStandardMaterial({
         color: 0x7dd3fc,
         emissive: 0x38bdf8,
-        emissiveIntensity: 1.15,
-        roughness: 0.15,
-        metalness: 0.4,
+        emissiveIntensity: 1.55,
+        roughness: 0.1,
+        metalness: 0.35,
         flatShading: true,
       });
       const mesh = new THREE.Mesh(this.orbGeo, mat);
@@ -1453,6 +1556,7 @@ export class StriderfallEngine {
           if (!m) continue;
           const std = m as THREE.MeshStandardMaterial;
           if (std.map) std.map.dispose();
+          if (std.normalMap) std.normalMap.dispose();
           if (std.bumpMap) std.bumpMap.dispose();
           if (std.roughnessMap) std.roughnessMap.dispose();
           m.dispose();
@@ -1462,6 +1566,11 @@ export class StriderfallEngine {
   }
 
   private buildWorld(mapId: MapId): void {
+    // Also dispose cached normal maps that may be detached while on 'low' graphics
+    for (let i = 0; i < this.normalBindings.length; i++) {
+      this.normalBindings[i].normalMap.dispose();
+    }
+    this.normalBindings = [];
     while (this.worldGroup.children.length > 0) {
       const child = this.worldGroup.children[0];
       this.worldGroup.remove(child);
@@ -1481,8 +1590,12 @@ export class StriderfallEngine {
     sound.setBiome(mapId);
 
     this.scene.background = new THREE.Color(map.fogColor);
-    // Light linear distance fog matching sky horizon color seamlessly
-    this.scene.fog = new THREE.Fog(map.fogColor, isGraveyard ? 52 : 76, isGraveyard ? 205 : 245);
+    // Light coloured atmospheric haze per map that never hides nearby enemies
+    this.scene.fog = new THREE.Fog(
+      map.fogColor,
+      isGraveyard ? 48 : isDesert ? 58 : 62,
+      isGraveyard ? 195 : isDesert ? 225 : 235
+    );
 
     this.hemiLight.color.setHex(map.hemiSky);
     this.hemiLight.groundColor.setHex(map.hemiGround);
@@ -1496,12 +1609,45 @@ export class StriderfallEngine {
     this.rimLight.intensity = isGraveyard ? 0.92 : 0.72;
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    const built = buildStylizedWorld(this.worldGroup, map, maxAniso);
+    const useNormalMaps = this.save.settings.graphicsQuality !== 'low';
+    const built = buildStylizedWorld(this.worldGroup, map, maxAniso, useNormalMaps);
     this.skyDome = built.skyDome;
     this.propObstacles = built.obstacles;
     this.grassInst = built.grassInst;
     this.grassBases = built.grassBases;
     this.ambientParticles = built.ambientParticles;
+    this.normalBindings = built.normalBindings;
+  }
+
+  /** Keeps directional sun shadow frustum centered on the player & snapped to shadow texels (zero flickering). */
+  private updateSnappedSunLight(focusX: number, focusY: number, focusZ: number): void {
+    const texelWorld = (SHADOW_FRUSTUM_HALF * 2) / Math.max(256, this.currentShadowMapSize);
+    const pr = Math.round((focusX * _sunRight.x + focusY * _sunRight.y + focusZ * _sunRight.z) / texelWorld) * texelWorld;
+    const pu = Math.round((focusX * _sunUp.x + focusY * _sunUp.y + focusZ * _sunUp.z) / texelWorld) * texelWorld;
+    const pf = focusX * _sunDir.x + focusY * _sunDir.y + focusZ * _sunDir.z;
+    _sunTarget.set(
+      _sunRight.x * pr + _sunUp.x * pu + _sunDir.x * pf,
+      _sunRight.y * pr + _sunUp.y * pu + _sunDir.y * pf,
+      _sunRight.z * pr + _sunUp.z * pu + _sunDir.z * pf
+    );
+    this.sunLight.target.position.copy(_sunTarget);
+    this.sunLight.position.copy(_sunTarget).addScaledVector(_sunDir, 42);
+  }
+
+  /** Writes all active enemy & boss ground AO contact shadows into 1 instanced draw call. */
+  private updateEnemyShadows(): void {
+    const count = Math.min(this.enemies.length, MAX_ENEMY_SHADOWS);
+    this.enemyShadowInst.count = count;
+    for (let i = 0; i < count; i++) {
+      const e = this.enemies[i];
+      const gy = getTerrainHeightAt(e.x, e.z, this.currentMapId);
+      const scale = e.radius * (e.bossId ? 2.85 : 2.5);
+      _shPos.set(e.x, gy + 0.06, e.z);
+      _shScale.set(scale, scale, 1);
+      _shMat.compose(_shPos, _shQuat, _shScale);
+      this.enemyShadowInst.setMatrixAt(i, _shMat);
+    }
+    if (count > 0) this.enemyShadowInst.instanceMatrix.needsUpdate = true;
   }
 
   private rebuildPlayer(charId: CharacterId): void {
@@ -1698,7 +1844,7 @@ export class StriderfallEngine {
 
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(2.75, 0.08, 8, 32),
-      new THREE.MeshBasicMaterial({ color: nextMap.accentHex, transparent: true, opacity: 0.85 })
+      new THREE.MeshBasicMaterial({ color: hdrColor(nextMap.accentHex, 1.75), transparent: true, opacity: 0.92 })
     );
     ring.position.y = 2.6;
     group.add(ring);
@@ -1706,9 +1852,9 @@ export class StriderfallEngine {
     const vortex = new THREE.Mesh(
       new THREE.CircleGeometry(2.1, 28),
       new THREE.MeshBasicMaterial({
-        color: nextMap.accentHex,
+        color: hdrColor(nextMap.accentHex, 1.45),
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.7,
         side: THREE.DoubleSide,
       })
     );
@@ -1851,12 +1997,6 @@ export class StriderfallEngine {
     bundle.group.position.set(x, eGroundY, z);
     this.entityGroup.add(bundle.group);
 
-    const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
-    shadow.rotation.x = -Math.PI * 0.5;
-    shadow.scale.set(def.radius * 2.5, def.radius * 2.5, 1);
-    shadow.position.set(x, eGroundY + 0.08, z);
-    this.entityGroup.add(shadow);
-
     const mutHpMult = this.activeMutators.has('artifact_storm') ? 1.2 : 1.0;
     const mutDmgMult = this.activeMutators.has('greed_tax') ? 1.25 : 1.0;
     const mutSpeedMult = this.activeMutators.has('overclock') ? 1.22 : 1.0;
@@ -1886,7 +2026,6 @@ export class StriderfallEngine {
       xp: def.xp,
       gold: def.gold,
       bundle,
-      shadow,
       hitFlash: 0,
       freezeTimer: 0,
       aiTimer: 1.5 + Math.random() * 2,
@@ -1920,12 +2059,6 @@ export class StriderfallEngine {
     bundle.group.position.set(x, bGroundY, z);
     this.entityGroup.add(bundle.group);
 
-    const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
-    shadow.rotation.x = -Math.PI * 0.5;
-    shadow.scale.set(def.radius * 2.8, def.radius * 2.8, 1);
-    shadow.position.set(x, bGroundY + 0.08, z);
-    this.entityGroup.add(shadow);
-
     if (!this.save.discoveredBosses.includes(bossId)) {
       this.save.discoveredBosses.push(bossId);
     }
@@ -1947,7 +2080,6 @@ export class StriderfallEngine {
       xp: def.xp,
       gold: def.gold,
       bundle,
-      shadow,
       hitFlash: 0,
       freezeTimer: 0,
       aiTimer: 2.8,
@@ -2025,9 +2157,9 @@ export class StriderfallEngine {
     const mat = new THREE.MeshStandardMaterial({
       color,
       emissive: color,
-      emissiveIntensity: kind === 'magnet' ? 1.2 : kind === 'xp' ? 0.72 : 0.55,
-      roughness: 0.2,
-      metalness: kind === 'gold' ? 0.85 : 0.2,
+      emissiveIntensity: kind === 'magnet' ? 1.85 : kind === 'xp' ? 1.4 : kind === 'heal' ? 1.45 : 0.85,
+      roughness: kind === 'gold' ? 0.18 : 0.08,
+      metalness: kind === 'gold' ? 0.92 : 0.18,
       flatShading: true,
     });
     const mesh = new THREE.Mesh(kind === 'gold' ? this.coinGeo : this.gemGeo, mat);
@@ -2041,7 +2173,7 @@ export class StriderfallEngine {
     if (kind === 'xp' || kind === 'magnet' || kind === 'heal') {
       const core = new THREE.Mesh(
         this.gemCoreGeo,
-        new THREE.MeshBasicMaterial({ color: 0xffffff })
+        new THREE.MeshBasicMaterial({ color: hdrColor(0xffffff, 1.85) })
       );
       core.scale.setScalar(scale * 0.85);
       crystalGroup.add(core);
@@ -2328,7 +2460,6 @@ export class StriderfallEngine {
     if (idx !== -1) this.enemies.splice(idx, 1);
 
     this.entityGroup.remove(e.bundle.group);
-    this.entityGroup.remove(e.shadow);
 
     this.kills += 1;
     this.killStreak += 1;
@@ -2596,7 +2727,7 @@ export class StriderfallEngine {
           const speed = isEvo ? 24 : 19;
           const mesh = new THREE.Mesh(
             this.projGeoSphere,
-            new THREE.MeshBasicMaterial({ color: isEvo ? 0xff4500 : 0xff7b29 })
+            new THREE.MeshBasicMaterial({ color: hdrColor(isEvo ? 0xff4500 : 0xff7b29, 1.65) })
           );
           if (isEvo) mesh.scale.setScalar(1.45);
           mesh.position.set(this.playerX, 1.0, this.playerZ);
@@ -2755,7 +2886,7 @@ export class StriderfallEngine {
 
           const rock = new THREE.Mesh(
             new THREE.DodecahedronGeometry(1.05, 0),
-            new THREE.MeshBasicMaterial({ color: 0xff6b2c })
+            new THREE.MeshBasicMaterial({ color: hdrColor(0xff6b2c, 1.6) })
           );
           rock.position.set(tx, 22, tz);
           this.vfxGroup.add(rock);
@@ -2849,7 +2980,8 @@ export class StriderfallEngine {
           new THREE.MeshStandardMaterial({
             color: 0x2dd4bf,
             emissive: 0x2dd4bf,
-            emissiveIntensity: 0.95,
+            emissiveIntensity: 1.55,
+            roughness: 0.1,
             flatShading: true,
           })
         );
@@ -3129,7 +3261,8 @@ export class StriderfallEngine {
           new THREE.MeshStandardMaterial({
             color: 0x38bdf8,
             emissive: 0x38bdf8,
-            emissiveIntensity: 1.35,
+            emissiveIntensity: 1.75,
+            roughness: 0.1,
             flatShading: true,
           })
         );
@@ -3162,7 +3295,7 @@ export class StriderfallEngine {
           const a = baseAng + (i - (count - 1) * 0.5) * 0.18;
           const mesh = new THREE.Mesh(
             new THREE.ConeGeometry(0.24 * Math.min(1.4, area), 2.35, 5),
-            new THREE.MeshBasicMaterial({ color: 0x67e8f9 })
+            new THREE.MeshBasicMaterial({ color: hdrColor(0x67e8f9, 1.55) })
           );
           mesh.rotation.x = Math.PI * 0.5;
           mesh.rotation.z = -a - Math.PI * 0.5;
@@ -3197,7 +3330,7 @@ export class StriderfallEngine {
           const a = spin + (i / count) * Math.PI * 2;
           const mesh = new THREE.Mesh(
             this.projGeoSphere,
-            new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xfb923c : 0xfacc15 })
+            new THREE.MeshBasicMaterial({ color: hdrColor(i % 2 === 0 ? 0xfb923c : 0xfacc15, 1.6) })
           );
           mesh.scale.setScalar(0.72 * Math.min(1.4, area));
           mesh.position.set(this.playerX, 0.95, this.playerZ);
@@ -3391,7 +3524,11 @@ export class StriderfallEngine {
           this.updateGame(dt);
         }
       }
-      this.renderer.render(this.scene, this.camera);
+      if (this.useBloom && this.composer) {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
     }
 
     this.hudTimer += dt;
@@ -3437,6 +3574,8 @@ export class StriderfallEngine {
     this.playerRig.group.position.set(0, heroGroundY, 0);
     this.playerShadow.position.set(0, heroGroundY + 0.04, 0);
     this.dashRing.position.set(0, heroGroundY + 0.06, 0);
+    this.updateSnappedSunLight(0, heroGroundY, 0);
+    this.updateEnemyShadows();
 
     const targetR = isHero ? 8.2 : isBiome ? 34.0 : 14.5;
     const targetY = isHero ? heroGroundY + 2.6 : isBiome ? 17.0 : heroGroundY + 7.2;
@@ -3989,9 +4128,9 @@ export class StriderfallEngine {
     const lookZ = this.camFocusZ + camFwdZ * 2.6;
     this.camera.lookAt(lookX, lookY, lookZ);
 
-    // Keep dramatic slanted moonlight frustum & hero key/rim lights anchored around player elevation
-    this.sunLight.position.set(this.playerX + 28, playerGroundY + 26, this.playerZ + 14);
-    this.sunLight.target.position.set(this.playerX, playerGroundY, this.playerZ);
+    // Texel-snapped sun shadow frustum follows player with zero shimmering/flickering
+    this.updateSnappedSunLight(this.playerX, playerGroundY, this.playerZ);
+    this.updateEnemyShadows();
     this.heroKeyLight.position.set(this.playerX + 2.8, playerGroundY + this.playerY + 4.4, this.playerZ + 4.2);
     this.heroKeyLight.intensity = 16;
     this.heroRimLight.position.set(this.playerX - 2.8, playerGroundY + this.playerY + 3.2, this.playerZ - 3.4);
@@ -4402,7 +4541,6 @@ export class StriderfallEngine {
         sound.playExplosion();
         if (dist < 4.1) this.damagePlayer(e.damage);
         this.entityGroup.remove(e.bundle.group);
-        this.entityGroup.remove(e.shadow);
         this.enemies.splice(i, 1);
         continue;
       } else if (e.type === 'miniboss') {
@@ -4479,8 +4617,6 @@ export class StriderfallEngine {
             b.baseY + Math.sin(this.runTime * b.speed + e.animSeed + b.phase) * b.amp;
         }
       }
-      e.shadow.position.set(e.x, egY + 0.08, e.z);
-
       // Player contact damage (jumping high lets you vault cleanly over enemies!)
       if (dist < e.radius + 0.62 && this.playerY < 1.35) {
         this.damagePlayer(e.damage);
@@ -4489,7 +4625,7 @@ export class StriderfallEngine {
   }
 
   private spawnEnemyOrb(x: number, z: number, vx: number, vz: number, damage: number, color: number): void {
-    const mesh = new THREE.Mesh(this.projGeoSphere, new THREE.MeshBasicMaterial({ color }));
+    const mesh = new THREE.Mesh(this.projGeoSphere, new THREE.MeshBasicMaterial({ color: hdrColor(color, 1.65) }));
     mesh.scale.setScalar(0.85);
     mesh.position.set(x, 1.0, z);
     this.vfxGroup.add(mesh);
@@ -5327,6 +5463,13 @@ export class StriderfallEngine {
     dom.removeEventListener('pointerdown', this.handlePointerDown);
     dom.removeEventListener('webglcontextlost', this.handleContextLost);
     dom.removeEventListener('webglcontextrestored', this.handleContextRestored);
+    for (let i = 0; i < this.normalBindings.length; i++) {
+      this.normalBindings[i].normalMap.dispose();
+    }
+    this.normalBindings = [];
+    this.composer?.dispose();
+    this.composerRT?.dispose();
+    this.enemyShadowInst.dispose();
     this.renderer.dispose();
     if (dom.parentNode === this.container) {
       this.container.removeChild(dom);
