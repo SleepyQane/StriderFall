@@ -556,7 +556,7 @@ export interface RunSummary {
   rewardedDoubleAvailable: boolean;
 }
 
-export const PLAY_RADIUS = 108;
+export const PLAY_RADIUS = 142;
 export const ARENA_OUTER_RADIUS = 260;
 
 /**
