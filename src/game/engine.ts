@@ -4402,7 +4402,7 @@ export class StriderfallEngine {
   private updateEnemies(dt: number): void {
     // Spatial hash for fast separation
     this.spatialGrid.clear();
-    const cellSize = 4;
+    const cellSize = 8; // wide enough for the largest enemy bodies across adjacent cells
     const buffers: Array<{ x: number; z: number }> = [];
     for (let i = 0; i < this.enemies.length; i++) {
       const e = this.enemies[i];
