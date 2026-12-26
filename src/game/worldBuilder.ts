@@ -750,7 +750,7 @@ export function buildStylizedWorld(
     // Extra sparse saguaro cacti & sandstone boulders across open desert
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2 + rand() * 0.35;
-      const dist = 24 + rand() * 58;
+      const dist = 28 + rand() * 92;
       const x = Math.cos(a) * dist;
       const z = Math.sin(a) * dist;
       if (!isClear(x, z, 3.8)) continue;
