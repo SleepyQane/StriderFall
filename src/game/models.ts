@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getArmorTexture, getClothTexture, getFaceTexture } from './charTextures';
+import { attachHeroModel } from './heroModels';
 import { BOSSES, ENEMY_ARCHETYPES } from './data';
 import { BossId, CharacterDef, EnemyType, MapId } from './types';
 
@@ -730,7 +731,7 @@ export function buildPlayerModel(charDef: CharacterDef): PlayerRig {
   shieldMesh.visible = false;
   group.add(shieldMesh);
 
-  return {
+  const rig: PlayerRig = {
     group,
     body,
     leftLeg,
@@ -743,6 +744,8 @@ export function buildPlayerModel(charDef: CharacterDef): PlayerRig {
     rightArm: rightArmRig.pivot,
     wings,
   };
+  attachHeroModel(rig, charDef.id);
+  return rig;
 }
 
 

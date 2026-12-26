@@ -3770,9 +3770,9 @@ export class StriderfallEngine {
     this.playerShadow.position.set(0, heroGroundY + 0.04, 0);
     this.dashRing.position.set(0, heroGroundY + 0.06, 0);
 
-    const targetR = isHero ? 4.65 : isBiome ? 34.0 : 14.5;
-    const targetY = isHero ? heroGroundY + 2.35 : isBiome ? 17.0 : heroGroundY + 7.2;
-    const lookY = isHero ? heroGroundY + 1.38 : isBiome ? 1.8 : heroGroundY + 1.8;
+    const targetR = isHero ? 8.2 : isBiome ? 34.0 : 14.5;
+    const targetY = isHero ? heroGroundY + 2.6 : isBiome ? 17.0 : heroGroundY + 7.2;
+    const lookY = isHero ? heroGroundY + 0.25 : isBiome ? 1.8 : heroGroundY + 1.8;
 
     if (isHero) {
       // Gently sway in front of the hero so face, sculpted armor & weapon always face the viewer
