@@ -44,12 +44,10 @@ function MinimapCanvas({ data }: { data: MinimapData }) {
     ctx.closePath();
     ctx.fillStyle =
       data.mapId === 'forgotten_forest'
-        ? 'rgba(38, 52, 48, 0.56)'
+        ? 'rgba(76, 128, 58, 0.62)'
         : data.mapId === 'volcanic_wasteland'
-        ? 'rgba(68, 30, 22, 0.56)'
-        : data.mapId === 'corrupted_void'
-        ? 'rgba(48, 32, 68, 0.56)'
-        : 'rgba(40, 56, 72, 0.56)';
+        ? 'rgba(205, 162, 98, 0.62)'
+        : 'rgba(72, 82, 74, 0.62)';
     ctx.fill();
     ctx.lineWidth = 1.4;
     ctx.strokeStyle = data.accent;
@@ -604,13 +602,11 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
 
       {/* Subtle Bottom Desktop Key Hint */}
       <div className="fixed bottom-4 left-1/2 hidden -translate-x-1/2 items-center gap-3 text-xs text-white/55 md:flex">
-        <span>WASD move</span>
+        <span>W/S move</span>
+        <span>·</span>
+        <span>A/D turn</span>
         <span>·</span>
         <span>Space jump</span>
-        <span>·</span>
-        <span>Shift slide</span>
-        <span>·</span>
-        <span>Click lock mouse</span>
         <span>·</span>
         <span>Esc pause</span>
       </div>

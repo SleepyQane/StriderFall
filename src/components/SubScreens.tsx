@@ -184,7 +184,7 @@ export function LoadoutPanel({
         {/* Maps */}
         <section>
           <h3 className="mb-3 text-sm font-semibold text-white/85">Select Biome</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {MAP_LIST.map((m) => {
               const selected = save.selectedMap === m.id;
               return (
@@ -601,9 +601,9 @@ export function HowToPlayPanel({
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
             <h3 className="font-display text-base font-bold text-[#fbbf24]">PC Controls</h3>
             <div className="mt-2 flex flex-col gap-1.5 text-xs text-white/75">
-              <div><span className="font-mono-num font-bold text-white">WASD / Arrows</span> — Move</div>
-              <div><span className="font-mono-num font-bold text-white">Space</span> — Jump (vault enemies, slam landing shockwave)</div>
-              <div><span className="font-mono-num font-bold text-white">Q / E or Right-drag</span> — Rotate camera</div>
+              <div><span className="font-mono-num font-bold text-white">W / S or Up / Down</span> — Move forward &amp; back</div>
+              <div><span className="font-mono-num font-bold text-white">A / D or Left / Right</span> — Turn hero &amp; camera</div>
+              <div><span className="font-mono-num font-bold text-white">Space</span> — Jump (double jump &amp; slam shockwave)</div>
               <div><span className="font-mono-num font-bold text-white">1 / 2 / 3 · R</span> — Pick upgrade / Reroll</div>
               <div><span className="font-mono-num font-bold text-white">Esc</span> — Pause game</div>
             </div>
@@ -611,7 +611,7 @@ export function HowToPlayPanel({
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
             <h3 className="font-display text-base font-bold text-[#38bdf8]">Mobile Controls</h3>
             <div className="mt-2 flex flex-col gap-1.5 text-xs text-white/75">
-              <div><span className="font-semibold text-white">Left Joystick</span> — Smooth 360° movement</div>
+              <div><span className="font-semibold text-white">Left Joystick</span> — Up/Down moves, Left/Right turns</div>
               <div><span className="font-semibold text-white">Jump Button</span> — Vault over swarms & trigger slam shockwaves</div>
               <div><span className="font-semibold text-white">Auto-Attack</span> — Weapons fire automatically at nearby foes</div>
               <div><span className="font-semibold text-white">Touch Cards</span> — Tap an upgrade card to equip it</div>

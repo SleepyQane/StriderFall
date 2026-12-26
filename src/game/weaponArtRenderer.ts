@@ -189,13 +189,13 @@ function getTheme(key: string): ArtTheme {
     case 'stat_curse':
       return { bg1: '#3b114c', bg2: '#0c0310', rimHex: 0xe879f9, haloColor: 'rgba(232,121,249,0.48)', sparks: '#f5d0fe' };
     case 'biome_forgotten_forest':
-      return { bg1: '#235e3c', bg2: '#07170e', rimHex: 0x4ade80, haloColor: 'rgba(74,222,128,0.42)', sparks: '#bbf7d0' };
+      return { bg1: '#4c9449', bg2: '#1b3d1e', rimHex: 0x6cc46d, haloColor: 'rgba(108,196,109,0.42)', sparks: '#d9f99d' };
     case 'biome_volcanic_wasteland':
-      return { bg1: '#75240b', bg2: '#140604', rimHex: 0xf97316, haloColor: 'rgba(249,115,22,0.48)', sparks: '#fde047' };
+      return { bg1: '#d9a45f', bg2: '#5c3b1e', rimHex: 0xe8a64e, haloColor: 'rgba(232,166,78,0.46)', sparks: '#fef08a' };
     case 'biome_frozen_abyss':
-      return { bg1: '#164d6d', bg2: '#071421', rimHex: 0x67e8f9, haloColor: 'rgba(103,232,249,0.48)', sparks: '#e0f2fe' };
+      return { bg1: '#3b526e', bg2: '#182433', rimHex: 0x8ec0e4, haloColor: 'rgba(142,192,228,0.46)', sparks: '#e0f2fe' };
     case 'biome_corrupted_void':
-      return { bg1: '#431569', bg2: '#0b0416', rimHex: 0xc084fc, haloColor: 'rgba(192,132,252,0.52)', sparks: '#f0abfc' };
+      return { bg1: '#3b526e', bg2: '#182433', rimHex: 0x8ec0e4, haloColor: 'rgba(142,192,228,0.46)', sparks: '#e0f2fe' };
     case 'mode_classic':
       return { bg1: '#593b0b', bg2: '#120b03', rimHex: 0xfbbf24, haloColor: 'rgba(251,191,36,0.52)', sparks: '#fde047' };
     case 'mode_endless':

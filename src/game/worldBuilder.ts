@@ -1,0 +1,930 @@
+import * as THREE from 'three';
+import {
+  ARENA_OUTER_RADIUS,
+  getArenaRadiusAtAngle,
+  getMapHills,
+  getMapPlateaus,
+  getTerrainHeightAt,
+  getTerrainPathFactor,
+  MapDef,
+  MapId,
+} from './types';
+import { createGroundPBRMaps, createSkyDome } from './textures';
+
+export interface WorldObstacle {
+  x: number;
+  z: number;
+  r: number;
+  camR: number;
+}
+
+export interface GrassInstanceData {
+  x: number;
+  z: number;
+  s: number;
+  ry: number;
+  phase: number;
+}
+
+export interface BuiltWorldResult {
+  skyDome: THREE.Mesh;
+  obstacles: WorldObstacle[];
+  grassInst: THREE.InstancedMesh | null;
+  grassBases: GrassInstanceData[];
+  ambientParticles: THREE.Points | null;
+}
+
+function makeSeededRand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function fbm2(x: number, z: number, seed: number): number {
+  const a = Math.sin(x * 0.045 + seed) * Math.cos(z * 0.042 - seed * 0.7);
+  const b = Math.sin(x * 0.095 - z * 0.088 + seed * 1.4) * 0.5;
+  return (a + b) / 1.5; // -1..1
+}
+
+function createInstanced(
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material,
+  count: number,
+  castShadow = true,
+  receiveShadow = true
+): THREE.InstancedMesh {
+  const inst = new THREE.InstancedMesh(geo, mat, Math.max(1, count));
+  inst.castShadow = castShadow;
+  inst.receiveShadow = receiveShadow;
+  return inst;
+}
+
+function finalizeInstanced(
+  parent: THREE.Group,
+  inst: THREE.InstancedMesh,
+  matrices: THREE.Matrix4[],
+  colors?: THREE.Color[]
+): void {
+  if (matrices.length === 0) {
+    inst.geometry.dispose();
+    return;
+  }
+  inst.count = matrices.length;
+  for (let i = 0; i < matrices.length; i++) {
+    inst.setMatrixAt(i, matrices[i]);
+    if (colors && colors[i]) inst.setColorAt(i, colors[i]);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  inst.computeBoundingSphere();
+  parent.add(inst);
+}
+
+/**
+ * Builds one of the three stylized low-poly natural 3D biomes matching the KayKit heroes:
+ * - forgotten_forest: Whispering Woods (grass, dirt paths, pines, round trees, bushes, boulders, fallen logs)
+ * - volcanic_wasteland: Sunbleached Dunes (sand, subtle dunes, mesas, cacti, dry shrubs, stone ruins)
+ * - frozen_abyss / corrupted_void: Hollow Graveyard (dark soil, dead grass, gravestones, iron fences, bare trees, crypts)
+ *
+ * Uses InstancedMesh for repeated props, exact vertex-matched terrain height,
+ * natural clustered placement with wide open combat lanes, and flat misty horizons.
+ */
+export function buildStylizedWorld(
+  worldGroup: THREE.Group,
+  map: MapDef,
+  maxAniso: number
+): BuiltWorldResult {
+  const mapId: MapId = map.id;
+  const isDesert = mapId === 'volcanic_wasteland';
+  const isGraveyard = mapId === 'frozen_abyss' || mapId === 'corrupted_void';
+  const isForest = !isDesert && !isGraveyard;
+
+  const seed = isDesert ? 9001 : isGraveyard ? 4407 : 1337;
+  const rand = makeSeededRand(seed);
+  const obstacles: WorldObstacle[] = [];
+  const grassBases: GrassInstanceData[] = [];
+  let grassInst: THREE.InstancedMesh | null = null;
+
+  // 1. Clean gradient sky dome matching fog seamlessly at the horizon
+  const skyDome = createSkyDome(map);
+  worldGroup.add(skyDome);
+
+  // 2. High-res vertex-colored terrain mesh matching getTerrainHeightAt EXACTLY
+  const groundMaps = createGroundPBRMaps(map, maxAniso);
+  const groundSize = ARENA_OUTER_RADIUS * 2;
+  const segs = 148;
+  const groundGeo = new THREE.PlaneGeometry(groundSize, groundSize, segs, segs);
+  groundGeo.rotateX(-Math.PI * 0.5);
+
+  const posAttr = groundGeo.attributes.position as THREE.BufferAttribute;
+  const colorArray = new Float32Array(posAttr.count * 3);
+  const cMain = new THREE.Color();
+  const cAlt = new THREE.Color();
+  const cPath = new THREE.Color();
+  const cHigh = new THREE.Color();
+  const tmpCol = new THREE.Color();
+
+  if (isForest) {
+    cMain.setHex(0x649c48); // lush stylized meadow green
+    cAlt.setHex(0x4d8038);  // richer mossy turf
+    cPath.setHex(0xb89668); // warm packed dirt trail
+    cHigh.setHex(0x78ad52); // sunlit hilltop grass
+  } else if (isDesert) {
+    cMain.setHex(0xe5c58a); // sunlit golden sand
+    cAlt.setHex(0xcda163);  // deeper warm dune sand
+    cPath.setHex(0xd4b27c); // packed sandstone trail
+    cHigh.setHex(0xd99b66); // warm terracotta mesa plateau cap
+  } else {
+    cMain.setHex(0x4e524a); // dark loamy cemetery soil
+    cAlt.setHex(0x5d684a);  // desaturated dead olive grass patches
+    cPath.setHex(0x6c685e); // worn gravel cemetery path
+    cHigh.setHex(0x626b5c); // slightly lighter mossy mound top
+  }
+
+  for (let i = 0; i < posAttr.count; i++) {
+    const vx = posAttr.getX(i);
+    const vz = posAttr.getZ(i);
+    const vy = getTerrainHeightAt(vx, vz, mapId);
+    posAttr.setY(i, vy);
+
+    const n = fbm2(vx, vz, seed * 0.01) * 0.5 + 0.5;
+    tmpCol.copy(cMain).lerp(cAlt, n * 0.72);
+
+    // Blend elevated hills / plateau tops for natural height readability
+    const elevT = THREE.MathUtils.clamp((vy - 1.2) / 3.0, 0, 1);
+    tmpCol.lerp(cHigh, elevT * (isDesert ? 0.68 : 0.48));
+
+    // Blend dirt / gravel trails cleanly onto ground
+    const pathF = getTerrainPathFactor(vx, vz, mapId);
+    if (pathF > 0.01) {
+      tmpCol.lerp(cPath, pathF * (isDesert ? 0.52 : 0.86));
+    }
+
+    // Slight natural rim darkening near outer boundary trees/cliffs
+    const rim = getArenaRadiusAtAngle(Math.atan2(vz, vx), mapId);
+    const r = Math.hypot(vx, vz);
+    const rimFade = THREE.MathUtils.clamp((r - (rim - 8)) / 18, 0, 1);
+    if (rimFade > 0) {
+      tmpCol.lerp(cAlt, rimFade * 0.4);
+    }
+
+    colorArray[i * 3] = tmpCol.r;
+    colorArray[i * 3 + 1] = tmpCol.g;
+    colorArray[i * 3 + 2] = tmpCol.b;
+  }
+
+  posAttr.needsUpdate = true;
+  groundGeo.setAttribute('color', new THREE.BufferAttribute(colorArray, 3));
+  groundGeo.computeVertexNormals();
+
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: groundMaps.albedo,
+    bumpMap: groundMaps.bump,
+    bumpScale: isDesert ? 0.24 : 0.3,
+    roughnessMap: groundMaps.roughness,
+    roughness: 0.94,
+    metalness: 0.02,
+    vertexColors: true,
+    flatShading: true,
+  });
+  const ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.receiveShadow = true;
+  worldGroup.add(ground);
+
+  // Helper: check if an inner position is clear of spawn, paths, ramps, and existing obstacles
+  const plateaus = getMapPlateaus(mapId);
+  const hills = getMapHills(mapId);
+  const isOnRamp = (x: number, z: number): boolean => {
+    for (let i = 0; i < plateaus.length; i++) {
+      const p = plateaus[i];
+      const dx = x - p.cx;
+      const dz = z - p.cz;
+      const dirX = Math.cos(p.rampAngle);
+      const dirZ = Math.sin(p.rampAngle);
+      const along = dx * dirX + dz * dirZ;
+      const perp = Math.abs(-dx * dirZ + dz * dirX);
+      if (along >= p.rTop - 4 && along <= p.rTop + p.rampLength + 3 && perp <= p.rampWidth * 0.85) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const isClear = (x: number, z: number, minObstacleGap = 4.6, skipPathCheck = false): boolean => {
+    const r = Math.hypot(x, z);
+    if (r < 19) return false;
+    const rim = getArenaRadiusAtAngle(Math.atan2(z, x), mapId);
+    if (r > rim - 4.5) return false;
+    if (!skipPathCheck && getTerrainPathFactor(x, z, mapId) > 0.34) return false;
+    if (isOnRamp(x, z)) return false;
+    for (let i = 0; i < obstacles.length; i++) {
+      if (Math.hypot(x - obstacles[i].x, z - obstacles[i].z) < minObstacleGap + obstacles[i].r) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  // Helper: compose matrix cleanly
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const pVec = new THREE.Vector3();
+  const sVec = new THREE.Vector3();
+  const pushMat = (
+    list: THREE.Matrix4[],
+    x: number,
+    y: number,
+    z: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    sx: number,
+    sy: number,
+    sz: number
+  ) => {
+    pVec.set(x, y, z);
+    e.set(rx, ry, rz);
+    q.setFromEuler(e);
+    sVec.set(sx, sy, sz);
+    m.compose(pVec, q, sVec);
+    list.push(m.clone());
+  };
+
+  // Create natural cluster anchors spaced around the arena leaving wide fighting lanes
+  const makeClusters = (count: number, minR: number, maxR: number): Array<{ x: number; z: number }> => {
+    const centers: Array<{ x: number; z: number }> = [];
+    for (let i = 0; i < count; i++) {
+      for (let tries = 0; tries < 24; tries++) {
+        const a = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.65;
+        const rim = getArenaRadiusAtAngle(a, mapId);
+        const dist = minR + rand() * Math.max(8, Math.min(maxR, rim - 16) - minR);
+        const cx = Math.cos(a) * dist;
+        const cz = Math.sin(a) * dist;
+        if (getTerrainPathFactor(cx, cz, mapId) > 0.35 || isOnRamp(cx, cz)) continue;
+        let ok = true;
+        for (const c of centers) {
+          if (Math.hypot(cx - c.x, cz - c.z) < 26) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) {
+          centers.push({ x: cx, z: cz });
+          break;
+        }
+      }
+    }
+    return centers;
+  };
+
+  // =========================================================================
+  // FOREST: Whispering Woods
+  // Grass, dirt paths, pine & round trees, bushes, boulders, fallen logs
+  // =========================================================================
+  if (isForest) {
+    const trunkGeo = new THREE.CylinderGeometry(0.28, 0.5, 2.8, 6);
+    trunkGeo.translate(0, 1.4, 0);
+    const pineCone1Geo = new THREE.ConeGeometry(2.15, 2.6, 7);
+    pineCone1Geo.translate(0, 2.9, 0);
+    const pineCone2Geo = new THREE.ConeGeometry(1.68, 2.35, 7);
+    pineCone2Geo.translate(0, 4.35, 0);
+    const pineCone3Geo = new THREE.ConeGeometry(1.18, 2.0, 7);
+    pineCone3Geo.translate(0, 5.65, 0);
+
+    const roundCrownGeo = new THREE.IcosahedronGeometry(1.78, 0);
+    roundCrownGeo.scale(1.12, 0.9, 1.08);
+    roundCrownGeo.translate(0, 3.85, 0);
+    const roundPuffGeo = new THREE.IcosahedronGeometry(1.18, 0);
+    roundPuffGeo.translate(0, 3.35, 0);
+
+    const bushGeo = new THREE.IcosahedronGeometry(0.82, 0);
+    bushGeo.scale(1.22, 0.72, 1.08);
+    bushGeo.translate(0, 0.42, 0);
+
+    const rockGeo = new THREE.DodecahedronGeometry(1.15, 0);
+    rockGeo.scale(1.2, 0.74, 1.02);
+    rockGeo.translate(0, 0.48, 0);
+
+    const logGeo = new THREE.CylinderGeometry(0.32, 0.38, 3.2, 6);
+    logGeo.rotateZ(Math.PI * 0.5);
+    logGeo.translate(0, 0.25, 0);
+    const mossCapGeo = new THREE.BoxGeometry(1.3, 0.16, 0.46);
+    mossCapGeo.translate(0, 0.55, 0);
+
+    const barkMat = new THREE.MeshStandardMaterial({ color: 0x6c4c34, roughness: 0.94, flatShading: true });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, flatShading: true });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true });
+    const logMat = new THREE.MeshStandardMaterial({ color: 0x735237, roughness: 0.95, flatShading: true });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x5c9c48, roughness: 0.92, flatShading: true });
+
+    const trunkMats: THREE.Matrix4[] = [];
+    const pine1Mats: THREE.Matrix4[] = [];
+    const pine2Mats: THREE.Matrix4[] = [];
+    const pine3Mats: THREE.Matrix4[] = [];
+    const pineCols: THREE.Color[] = [];
+    const roundMainMats: THREE.Matrix4[] = [];
+    const roundPuffMats: THREE.Matrix4[] = [];
+    const roundCols: THREE.Color[] = [];
+    const roundPuffCols: THREE.Color[] = [];
+    const bushMats: THREE.Matrix4[] = [];
+    const bushCols: THREE.Color[] = [];
+    const rockMats: THREE.Matrix4[] = [];
+    const rockCols: THREE.Color[] = [];
+    const logMats: THREE.Matrix4[] = [];
+    const mossMats: THREE.Matrix4[] = [];
+
+    const pinePalette = [0x2e6635, 0x37763d, 0x418244, 0x2b5d36];
+    const roundPalette = [0x589b44, 0x69ab4c, 0x4c8a3c, 0x7eb24d];
+    const bushPalette = [0x46823a, 0x559442, 0x3d7335];
+    const rockPalette = [0x7e837c, 0x8d9188, 0x6e756e];
+
+    const addPine = (x: number, z: number, sc: number, rot: number) => {
+      const y = getTerrainHeightAt(x, z, mapId) - 0.25;
+      pushMat(trunkMats, x, y, z, 0, rot, 0, sc, sc, sc);
+      pushMat(pine1Mats, x, y, z, 0, rot, 0, sc, sc, sc);
+      pushMat(pine2Mats, x, y, z, 0, rot + 0.5, 0, sc, sc, sc);
+      pushMat(pine3Mats, x, y, z, 0, rot + 1.0, 0, sc, sc, sc);
+      pineCols.push(new THREE.Color(pinePalette[Math.floor(rand() * pinePalette.length)]));
+    };
+    const addRound = (x: number, z: number, sc: number, rot: number) => {
+      const y = getTerrainHeightAt(x, z, mapId) - 0.25;
+      const col = new THREE.Color(roundPalette[Math.floor(rand() * roundPalette.length)]);
+      pushMat(trunkMats, x, y, z, 0, rot, 0, sc * 1.08, sc * 0.96, sc * 1.08);
+      pushMat(roundMainMats, x, y, z, 0, rot, 0, sc, sc, sc);
+      roundCols.push(col);
+      pushMat(roundPuffMats, x + Math.cos(rot) * 0.95 * sc, y, z + Math.sin(rot) * 0.95 * sc, 0, rot, 0, sc * 0.9, sc * 0.85, sc * 0.9);
+      roundPuffCols.push(col);
+    };
+
+    // Inner natural tree & boulder groves leaving huge open meadows between them
+    const groves = makeClusters(7, 25, 86);
+    for (const g of groves) {
+      const treesInGrove = 3 + Math.floor(rand() * 3);
+      for (let t = 0; t < treesInGrove; t++) {
+        const a = rand() * Math.PI * 2;
+        const d = 1.5 + rand() * 8.5;
+        const tx = g.x + Math.cos(a) * d;
+        const tz = g.z + Math.sin(a) * d;
+        if (!isClear(tx, tz, 4.2)) continue;
+        const sc = 0.88 + rand() * 0.42;
+        const rot = rand() * Math.PI * 2;
+        if (rand() > 0.42) addPine(tx, tz, sc, rot);
+        else addRound(tx, tz, sc, rot);
+        obstacles.push({ x: tx, z: tz, r: 0.95 * sc, camR: 2.15 * sc });
+      }
+      // Companion bushes & boulders around grove base
+      for (let b = 0; b < 4; b++) {
+        const a = rand() * Math.PI * 2;
+        const d = 3.2 + rand() * 7.8;
+        const bx = g.x + Math.cos(a) * d;
+        const bz = g.z + Math.sin(a) * d;
+        if (Math.hypot(bx, bz) < 16 || getTerrainPathFactor(bx, bz, mapId) > 0.36) continue;
+        const by = getTerrainHeightAt(bx, bz, mapId) - 0.14;
+        const s = 0.72 + rand() * 0.6;
+        pushMat(bushMats, bx, by, bz, 0, rand() * Math.PI * 2, 0, s, s * (0.85 + rand() * 0.3), s);
+        bushCols.push(new THREE.Color(bushPalette[Math.floor(rand() * bushPalette.length)]));
+      }
+      if (rand() > 0.25) {
+        const rx = g.x + (rand() - 0.5) * 10;
+        const rz = g.z + (rand() - 0.5) * 10;
+        if (isClear(rx, rz, 3.6)) {
+          const rs = 0.75 + rand() * 0.55;
+          const ry = getTerrainHeightAt(rx, rz, mapId) - 0.22;
+          pushMat(rockMats, rx, ry, rz, 0, rand() * Math.PI * 2, 0, rs * 1.15, rs * 0.85, rs);
+          rockCols.push(new THREE.Color(rockPalette[Math.floor(rand() * rockPalette.length)]));
+          obstacles.push({ x: rx, z: rz, r: 1.05 * rs, camR: 1.55 * rs });
+        }
+      }
+    }
+
+    // Scattered boulder clusters & fallen logs near hills/plateaus
+    for (const hl of hills) {
+      const rx = hl.cx + (rand() - 0.5) * 12;
+      const rz = hl.cz + (rand() - 0.5) * 12;
+      const rs = 1.05 + rand() * 0.55;
+      pushMat(rockMats, rx, getTerrainHeightAt(rx, rz, mapId) - 0.28, rz, 0, rand() * Math.PI * 2, 0, rs * 1.2, rs * 0.9, rs);
+      rockCols.push(new THREE.Color(rockPalette[Math.floor(rand() * rockPalette.length)]));
+      obstacles.push({ x: rx, z: rz, r: 1.25 * rs, camR: 1.8 * rs });
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + rand() * 0.4;
+      const dist = 24 + rand() * 58;
+      const lx = Math.cos(a) * dist;
+      const lz = Math.sin(a) * dist;
+      if (!isClear(lx, lz, 3.5)) continue;
+      const ly = getTerrainHeightAt(lx, lz, mapId) - 0.1;
+      const rot = rand() * Math.PI * 2;
+      pushMat(logMats, lx, ly, lz, 0, rot, 0, 0.95 + rand() * 0.4, 0.9, 0.95);
+      pushMat(mossMats, lx, ly, lz, 0, rot, 0, 0.9, 1, 1);
+    }
+
+    // Dense natural pine forest wall & low mossy cliff rocks marking the map edge
+    const edgeRing1 = 104;
+    for (let i = 0; i < edgeRing1; i++) {
+      const a = (i / edgeRing1) * Math.PI * 2 + (rand() - 0.5) * 0.04;
+      const rim = getArenaRadiusAtAngle(a, mapId);
+      const d = rim + 4.2 + rand() * 4.5;
+      const tx = Math.cos(a) * d;
+      const tz = Math.sin(a) * d;
+      const sc = 1.2 + rand() * 0.72;
+      if (i % 5 === 0) addRound(tx, tz, sc * 0.95, rand() * Math.PI * 2);
+      else addPine(tx, tz, sc, rand() * Math.PI * 2);
+    }
+    const edgeRing2 = 128;
+    for (let i = 0; i < edgeRing2; i++) {
+      const a = (i / edgeRing2) * Math.PI * 2 + (rand() - 0.5) * 0.05;
+      const rim = getArenaRadiusAtAngle(a, mapId);
+      const d = rim + 12.5 + rand() * 14.0;
+      const tx = Math.cos(a) * d;
+      const tz = Math.sin(a) * d;
+      addPine(tx, tz, 1.35 + rand() * 0.95, rand() * Math.PI * 2);
+    }
+    for (let i = 0; i < 44; i++) {
+      const a = (i / 44) * Math.PI * 2 + rand() * 0.08;
+      const rim = getArenaRadiusAtAngle(a, mapId);
+      const d = rim + 2.4 + rand() * 2.6;
+      const rx = Math.cos(a) * d;
+      const rz = Math.sin(a) * d;
+      const rs = 1.6 + rand() * 1.4;
+      pushMat(rockMats, rx, getTerrainHeightAt(rx, rz, mapId) - 0.45, rz, rand() * 0.25, rand() * Math.PI * 2, rand() * 0.25, rs * 1.5, rs * 1.1, rs * 1.15);
+      rockCols.push(new THREE.Color(rockPalette[Math.floor(rand() * rockPalette.length)]));
+    }
+
+    finalizeInstanced(worldGroup, createInstanced(trunkGeo, barkMat, trunkMats.length), trunkMats);
+    finalizeInstanced(worldGroup, createInstanced(pineCone1Geo, leafMat, pine1Mats.length), pine1Mats, pineCols);
+    finalizeInstanced(worldGroup, createInstanced(pineCone2Geo, leafMat, pine2Mats.length), pine2Mats, pineCols);
+    finalizeInstanced(worldGroup, createInstanced(pineCone3Geo, leafMat, pine3Mats.length), pine3Mats, pineCols);
+    finalizeInstanced(worldGroup, createInstanced(roundCrownGeo, leafMat, roundMainMats.length), roundMainMats, roundCols);
+    finalizeInstanced(worldGroup, createInstanced(roundPuffGeo, leafMat, roundPuffMats.length), roundPuffMats, roundPuffCols);
+    finalizeInstanced(worldGroup, createInstanced(bushGeo, leafMat, bushMats.length, true, true), bushMats, bushCols);
+    finalizeInstanced(worldGroup, createInstanced(rockGeo, rockMat, rockMats.length, true, true), rockMats, rockCols);
+    finalizeInstanced(worldGroup, createInstanced(logGeo, logMat, logMats.length, true, true), logMats);
+    finalizeInstanced(worldGroup, createInstanced(mossCapGeo, mossMat, mossMats.length, false, true), mossMats);
+
+    // Light swaying grass tufts & subtle meadow wildflowers (low and natural, distinct from pickups)
+    const tuftCount = 150;
+    const tuftGeo = new THREE.ConeGeometry(0.18, 0.56, 4);
+    tuftGeo.translate(0, 0.26, 0);
+    const tuftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+    grassInst = createInstanced(tuftGeo, tuftMat, tuftCount, false, true);
+    const gCol = new THREE.Color();
+    let placed = 0;
+    for (let i = 0; i < tuftCount; i++) {
+      const a = rand() * Math.PI * 2;
+      const rim = getArenaRadiusAtAngle(a, mapId);
+      const d = 10 + rand() * (rim - 14);
+      const tx = Math.cos(a) * d;
+      const tz = Math.sin(a) * d;
+      if (getTerrainPathFactor(tx, tz, mapId) > 0.45) continue;
+      const s = 0.65 + rand() * 0.65;
+      const ry = rand() * Math.PI * 2;
+      grassBases.push({ x: tx, z: tz, s, ry, phase: rand() * Math.PI * 2 });
+      pVec.set(tx, getTerrainHeightAt(tx, tz, mapId) - 0.04, tz);
+      e.set(0, ry, 0);
+      q.setFromEuler(e);
+      sVec.set(s, s, s);
+      m.compose(pVec, q, sVec);
+      grassInst.setMatrixAt(placed, m);
+      gCol.setHex(i % 5 === 0 ? 0x7cb853 : i % 2 === 0 ? 0x5c9a42 : 0x4b8536);
+      grassInst.setColorAt(placed, gCol);
+      placed++;
+    }
+    grassInst.count = placed;
+    grassInst.instanceMatrix.needsUpdate = true;
+    if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
+    grassInst.computeBoundingSphere();
+    worldGroup.add(grassInst);
+  }
+
+  // =========================================================================
+  // DESERT: Sunbleached Dunes
+  // Sand with subtle dunes, mesas, cacti, dry shrubs, warm stone ruins
+  // =========================================================================
+  else if (isDesert) {
+    const mesaBodyGeo = new THREE.CylinderGeometry(3.2, 4.9, 5.2, 7);
+    mesaBodyGeo.translate(0, 2.3, 0);
+    const mesaCapGeo = new THREE.CylinderGeometry(3.35, 3.6, 0.85, 7);
+    mesaCapGeo.translate(0, 5.05, 0);
+
+    const cactusTrunkGeo = new THREE.CylinderGeometry(0.32, 0.38, 3.4, 7);
+    cactusTrunkGeo.translate(0, 1.6, 0);
+    const cactusArmGeo = new THREE.CylinderGeometry(0.22, 0.24, 1.25, 6);
+    cactusArmGeo.translate(0, 0.55, 0);
+
+    const shrubGeo = new THREE.DodecahedronGeometry(0.62, 0);
+    shrubGeo.scale(1.25, 0.65, 1.15);
+    shrubGeo.translate(0, 0.32, 0);
+
+    const ruinColGeo = new THREE.CylinderGeometry(0.55, 0.62, 2.9, 8);
+    ruinColGeo.translate(0, 1.4, 0);
+    const ruinBlockGeo = new THREE.BoxGeometry(2.2, 0.95, 1.05);
+    ruinBlockGeo.translate(0, 0.42, 0);
+    const rockGeo = new THREE.DodecahedronGeometry(1.05, 0);
+    rockGeo.scale(1.28, 0.68, 1.0);
+    rockGeo.translate(0, 0.38, 0);
+
+    const mesaMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, flatShading: true });
+    const cactusMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, flatShading: true });
+    const shrubMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
+    const ruinMat = new THREE.MeshStandardMaterial({ color: 0xd1b388, roughness: 0.9, flatShading: true });
+
+    const mesaBodyMats: THREE.Matrix4[] = [];
+    const mesaCapMats: THREE.Matrix4[] = [];
+    const mesaBodyCols: THREE.Color[] = [];
+    const mesaCapCols: THREE.Color[] = [];
+    const cactusTrunkMats: THREE.Matrix4[] = [];
+    const cactusArmMats: THREE.Matrix4[] = [];
+    const cactusCols: THREE.Color[] = [];
+    const cactusArmCols: THREE.Color[] = [];
+    const shrubMats: THREE.Matrix4[] = [];
+    const shrubCols: THREE.Color[] = [];
+    const ruinColMats: THREE.Matrix4[] = [];
+    const ruinBlockMats: THREE.Matrix4[] = [];
+    const rockMats: THREE.Matrix4[] = [];
+    const rockCols: THREE.Color[] = [];
+
+    const mesaPal = [0xc27d4e, 0xb86f42, 0xcc8b57, 0xad683e];
+    const capPal = [0xd69a63, 0xcc8d58, 0xdeaa74];
+    const cactusPal = [0x548749, 0x629651, 0x4b7843];
+    const shrubPal = [0x9c8f4f, 0xab9657, 0x877d46];
+    const rockPal = [0xc49560, 0xb58350, 0xd1a771];
+
+    const addMesa = (x: number, z: number, sx: number, sy: number, sz: number, rot: number, collide: boolean) => {
+      const y = getTerrainHeightAt(x, z, mapId) - 0.5;
+      pushMat(mesaBodyMats, x, y, z, 0, rot, 0, sx, sy, sz);
+      const capSy = 0.8 + sy * 0.25;
+      const capY = y + 4.75 * sy - 4.625 * capSy;
+      pushMat(mesaCapMats, x, capY, z, 0, rot, 0, sx, capSy, sz);
+      mesaBodyCols.push(new THREE.Color(mesaPal[Math.floor(rand() * mesaPal.length)]));
+      mesaCapCols.push(new THREE.Color(capPal[Math.floor(rand() * capPal.length)]));
+      if (collide) {
+        const rMax = Math.max(sx, sz) * 4.2;
+        obstacles.push({ x, z, r: rMax, camR: rMax + 0.9 });
+      }
+    };
+
+    const addCactus = (x: number, z: number, sc: number, rot: number) => {
+      const y = getTerrainHeightAt(x, z, mapId) - 0.18;
+      const col = new THREE.Color(cactusPal[Math.floor(rand() * cactusPal.length)]);
+      pushMat(cactusTrunkMats, x, y, z, 0, rot, 0, sc, sc, sc);
+      cactusCols.push(col);
+      // Side arm 1
+      const c1x = x + Math.cos(rot) * 0.52 * sc;
+      const c1z = z - Math.sin(rot) * 0.52 * sc;
+      pushMat(cactusArmMats, c1x, y + 1.45 * sc, c1z, 0, rot, -0.32, sc, sc, sc);
+      cactusArmCols.push(col);
+      if (rand() > 0.3) {
+        const c2x = x - Math.cos(rot) * 0.48 * sc;
+        const c2z = z + Math.sin(rot) * 0.48 * sc;
+        pushMat(cactusArmMats, c2x, y + 1.85 * sc, c2z, 0, rot, 0.35, sc * 0.86, sc * 0.85, sc * 0.86);
+        cactusArmCols.push(col);
+      }
+    };
+
+    // Natural clusters: stone ruins, sandstone rock outcrops, cacti & dry shrubs
+    const clusters = makeClusters(6, 26, 84);
+    for (let ci = 0; ci < clusters.length; ci++) {
+      const c = clusters[ci];
+      if (ci % 2 === 0) {
+        // Ancient weathered sandstone ruin cluster (columns + broken low wall blocks)
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI * 2 + rand() * 0.4;
+          const rx = c.x + Math.cos(a) * (3.2 + rand() * 2.2);
+          const rz = c.z + Math.sin(a) * (3.2 + rand() * 2.2);
+          if (!isClear(rx, rz, 2.5)) continue;
+          const hScale = 0.65 + rand() * 0.85;
+          pushMat(ruinColMats, rx, getTerrainHeightAt(rx, rz, mapId) - 0.15, rz, (rand() - 0.5) * 0.12, rand() * Math.PI, (rand() - 0.5) * 0.1, 1, hScale, 1);
+          obstacles.push({ x: rx, z: rz, r: 0.72, camR: 1.35 });
+        }
+        for (let k = 0; k < 2; k++) {
+          const bx = c.x + (rand() - 0.5) * 9;
+          const bz = c.z + (rand() - 0.5) * 9;
+          if (!isClear(bx, bz, 2.5)) continue;
+          const rot = rand() * Math.PI;
+          pushMat(ruinBlockMats, bx, getTerrainHeightAt(bx, bz, mapId) - 0.14, bz, 0, rot, 0, 1 + rand() * 0.6, 0.8 + rand() * 0.5, 1);
+          obstacles.push({ x: bx, z: bz, r: 1.15, camR: 1.6 });
+        }
+      } else {
+        // Desert outcrop: small rock mesa/boulders + saguaro cacti
+        if (isClear(c.x, c.z, 5.5)) {
+          addMesa(c.x, c.z, 0.65 + rand() * 0.3, 0.65 + rand() * 0.35, 0.65 + rand() * 0.3, rand() * Math.PI, true);
+        }
+        for (let k = 0; k < 3; k++) {
+          const a = rand() * Math.PI * 2;
+          const d = 5.5 + rand() * 6.5;
+          const cx = c.x + Math.cos(a) * d;
+          const cz = c.z + Math.sin(a) * d;
+          if (!isClear(cx, cz, 2.5)) continue;
+          const sc = 0.82 + rand() * 0.48;
+          addCactus(cx, cz, sc, rand() * Math.PI * 2);
+          obstacles.push({ x: cx, z: cz, r: 0.58 * sc, camR: 1.2 * sc });
+        }
+      }
+
+      // Dry shrubs around cluster
+      for (let s = 0; s < 5; s++) {
+        const a = rand() * Math.PI * 2;
+        const d = 3.5 + rand() * 9;
+        const sx = c.x + Math.cos(a) * d;
+        const sz = c.z + Math.sin(a) * d;
+        if (Math.hypot(sx, sz) < 16 || getTerrainPathFactor(sx, sz, mapId) > 0.38) continue;
+        const sc = 0.65 + rand() * 0.65;
+        pushMat(shrubMats, sx, getTerrainHeightAt(sx, sz, mapId) - 0.1, sz, 0, rand() * Math.PI * 2, 0, sc, sc, sc);
+        shrubCols.push(new THREE.Color(shrubPal[Math.floor(rand() * shrubPal.length)]));
+      }
+    }
+
+    // Extra sparse saguaro cacti & sandstone boulders across open desert
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + rand() * 0.35;
+      const dist = 24 + rand() * 58;
+      const x = Math.cos(a) * dist;
+      const z = Math.sin(a) * dist;
+      if (!isClear(x, z, 3.8)) continue;
+      if (i % 2 === 0) {
+        const sc = 0.85 + rand() * 0.42;
+        addCactus(x, z, sc, rand() * Math.PI * 2);
+        obstacles.push({ x, z, r: 0.55 * sc, camR: 1.15 * sc });
+      } else {
+        const rs = 0.8 + rand() * 0.65;
+        pushMat(rockMats, x, getTerrainHeightAt(x, z, mapId) - 0.2, z, 0, rand() * Math.PI * 2, 0, rs * 1.2, rs * 0.85, rs);
+        rockCols.push(new THREE.Color(rockPal[Math.floor(rand() * rockPal.length)]));
+        obstacles.push({ x, z, r: 1.05 * rs, camR: 1.55 * rs });
+      }
+    }
+
+    // Dramatic continuous canyon mesa cliffs framing the entire desert edge
+    const edgeMesas = 44;
+    for (let i = 0; i < edgeMesas; i++) {
+      const a = (i / edgeMesas) * Math.PI * 2 + (rand() - 0.5) * 0.05;
+      const rim = getArenaRadiusAtAngle(a, mapId);
+      const d = rim + 8.5 + rand() * 9.0;
+      const mx = Math.cos(a) * d;
+      const mz = Math.sin(a) * d;
+      addMesa(mx, mz, 2.2 + rand() * 1.8, 1.5 + rand() * 2.2, 1.8 + rand() * 1.5, rand() * Math.PI * 2, false);
+    }
+    // Outer canyon silhouettes for depth
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + rand() * 0.1;
+      const rim = getArenaRadiusAtAngle(a, mapId);
+      const d = rim + 28 + rand() * 24;
+      addMesa(Math.cos(a) * d, Math.sin(a) * d, 3.8 + rand() * 2.4, 2.8 + rand() * 3.0, 3.0 + rand() * 2.0, rand() * Math.PI * 2, false);
+    }
+
+    finalizeInstanced(worldGroup, createInstanced(mesaBodyGeo, mesaMat, mesaBodyMats.length), mesaBodyMats, mesaBodyCols);
+    finalizeInstanced(worldGroup, createInstanced(mesaCapGeo, mesaMat, mesaCapMats.length), mesaCapMats, mesaCapCols);
+    finalizeInstanced(worldGroup, createInstanced(cactusTrunkGeo, cactusMat, cactusTrunkMats.length), cactusTrunkMats, cactusCols);
+    finalizeInstanced(worldGroup, createInstanced(cactusArmGeo, cactusMat, cactusArmMats.length), cactusArmMats, cactusArmCols);
+    finalizeInstanced(worldGroup, createInstanced(shrubGeo, shrubMat, shrubMats.length, false, true), shrubMats, shrubCols);
+    finalizeInstanced(worldGroup, createInstanced(ruinColGeo, ruinMat, ruinColMats.length), ruinColMats);
+    finalizeInstanced(worldGroup, createInstanced(ruinBlockGeo, ruinMat, ruinBlockMats.length), ruinBlockMats);
+    finalizeInstanced(worldGroup, createInstanced(rockGeo, mesaMat, rockMats.length), rockMats, rockCols);
+  }
+
+  // =========================================================================
+  // GRAVEYARD: Hollow Graveyard
+  // Dark soil & dead grass, gravestones, iron fences, bare trees, a few crypts
+  // =========================================================================
+  else {
+    const graveSlabGeo = new THREE.BoxGeometry(0.92, 1.38, 0.28);
+    graveSlabGeo.translate(0, 0.65, 0);
+    const graveCrossVGeo = new THREE.BoxGeometry(0.24, 1.48, 0.2);
+    graveCrossVGeo.translate(0, 0.72, 0);
+    const graveCrossHGeo = new THREE.BoxGeometry(0.84, 0.22, 0.2);
+    graveCrossHGeo.translate(0, 1.02, 0);
+
+    const fenceRailGeo = new THREE.BoxGeometry(3.8, 0.12, 0.12);
+    const fencePicketGeo = new THREE.BoxGeometry(0.11, 1.55, 0.11);
+    fencePicketGeo.translate(0, 0.76, 0);
+    const fencePostGeo = new THREE.BoxGeometry(0.42, 1.85, 0.42);
+    fencePostGeo.translate(0, 0.9, 0);
+
+    const treeTrunkGeo = new THREE.CylinderGeometry(0.22, 0.48, 3.8, 6);
+    treeTrunkGeo.translate(0, 1.85, 0);
+    const treeBranchGeo = new THREE.CylinderGeometry(0.08, 0.2, 2.35, 5);
+    treeBranchGeo.translate(0, 1.1, 0);
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, flatShading: true });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x363b42, roughness: 0.55, metalness: 0.55, flatShading: true });
+    const barkMat = new THREE.MeshStandardMaterial({ color: 0x564e48, roughness: 0.94, flatShading: true });
+    const cryptWallMat = new THREE.MeshStandardMaterial({ color: 0x767d85, roughness: 0.9, flatShading: true });
+    const cryptRoofMat = new THREE.MeshStandardMaterial({ color: 0x4b535c, roughness: 0.88, flatShading: true });
+    const cryptDoorMat = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.95 });
+
+    const graveSlabMats: THREE.Matrix4[] = [];
+    const graveSlabCols: THREE.Color[] = [];
+    const crossVMats: THREE.Matrix4[] = [];
+    const crossHMats: THREE.Matrix4[] = [];
+    const fenceRailMats: THREE.Matrix4[] = [];
+    const fencePicketMats: THREE.Matrix4[] = [];
+    const fencePostMats: THREE.Matrix4[] = [];
+    const trunkMats: THREE.Matrix4[] = [];
+    const branchMats: THREE.Matrix4[] = [];
+
+    const gravePal = [0x8b9299, 0x7b8288, 0x9aa2a8, 0x70767a];
+
+    const addFenceSegment = (x: number, z: number, angle: number) => {
+      const y = getTerrainHeightAt(x, z, mapId) - 0.1;
+      const dx = Math.cos(angle);
+      const dz = Math.sin(angle);
+      pushMat(fenceRailMats, x, y + 0.55, z, 0, -angle, 0, 1, 1, 1);
+      pushMat(fenceRailMats, x, y + 1.28, z, 0, -angle, 0, 1, 1, 1);
+      for (let p = -1.5; p <= 1.51; p += 0.6) {
+        const px = x + dx * p;
+        const pz = z + dz * p;
+        pushMat(fencePicketMats, px, getTerrainHeightAt(px, pz, mapId) - 0.08, pz, 0, -angle, 0, 1, 1, 1);
+      }
+      pushMat(fencePostMats, x - dx * 1.9, getTerrainHeightAt(x - dx * 1.9, z - dz * 1.9, mapId) - 0.14, z - dz * 1.9, 0, -angle, 0, 1, 1, 1);
+    };
+
+    const addBareTree = (x: number, z: number, sc: number, rot: number) => {
+      const y = getTerrainHeightAt(x, z, mapId) - 0.22;
+      pushMat(trunkMats, x, y, z, (rand() - 0.5) * 0.08, rot, (rand() - 0.5) * 0.08, sc, sc, sc);
+      const branches = 3;
+      for (let i = 0; i < branches; i++) {
+        const ba = rot + (i / branches) * Math.PI * 2 + 0.35;
+        pushMat(
+          branchMats,
+          x + Math.cos(ba) * 0.15 * sc,
+          y + (2.7 + (i % 2) * 0.45) * sc,
+          z + Math.sin(ba) * 0.15 * sc,
+          Math.sin(ba) * 0.72,
+          0,
+          -Math.cos(ba) * 0.72,
+          sc,
+          sc * (0.85 + (i % 2) * 0.28),
+          sc
+        );
+      }
+    };
+
+    // Shared crypt geometries (only 3–4 crypts placed memorably on plateaus / outer groves)
+    const cryptBaseGeo = new THREE.BoxGeometry(5.6, 3.6, 4.4);
+    const cryptRoofGeo = new THREE.ConeGeometry(4.3, 2.3, 4);
+    cryptRoofGeo.rotateY(Math.PI * 0.25);
+    const cryptStepGeo = new THREE.BoxGeometry(3.2, 0.42, 1.3);
+    const cryptDoorGeo = new THREE.BoxGeometry(1.55, 2.25, 0.28);
+
+    const addCrypt = (x: number, z: number, rot: number) => {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(cryptBaseGeo, cryptWallMat);
+      base.position.y = 1.7;
+      base.castShadow = true;
+      base.receiveShadow = true;
+      g.add(base);
+      const roof = new THREE.Mesh(cryptRoofGeo, cryptRoofMat);
+      roof.position.y = 4.5;
+      roof.scale.set(1.12, 0.9, 0.9);
+      roof.castShadow = true;
+      g.add(roof);
+      const step = new THREE.Mesh(cryptStepGeo, cryptWallMat);
+      step.position.set(0, 0.18, 2.65);
+      step.receiveShadow = true;
+      g.add(step);
+      const door = new THREE.Mesh(cryptDoorGeo, cryptDoorMat);
+      door.position.set(0, 1.15, 2.15);
+      g.add(door);
+      g.position.set(x, getTerrainHeightAt(x, z, mapId) - 0.16, z);
+      g.rotation.y = rot;
+      worldGroup.add(g);
+      obstacles.push({ x, z, r: 3.15, camR: 3.9 });
+    };
+
+    // Place 2 signature crypts on the raised graveyard plateaus & 2 flanking ones
+    addCrypt(plateaus[0].cx, plateaus[0].cz - 1.5, 0);
+    if (plateaus[1]) addCrypt(plateaus[1].cx, plateaus[1].cz, Math.PI * 0.35);
+    addCrypt(52, -24, -Math.PI * 0.6);
+    addCrypt(38, 52, -Math.PI * 0.8);
+
+    // Burial plot clusters (gravestones + short wrought-iron fence lines + bare trees)
+    const plots = makeClusters(6, 25, 82);
+    for (const pl of plots) {
+      // Rows of weathered gravestones (with subtle crooked angles)
+      const rows = 2;
+      const cols = 3;
+      const plotAngle = rand() * Math.PI * 2;
+      const ca = Math.cos(plotAngle);
+      const sa = Math.sin(plotAngle);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const lx = (c - 1) * 2.5 + (rand() - 0.5) * 0.45;
+          const lz = (r - 0.5) * 3.1 + (rand() - 0.5) * 0.4;
+          const gx = pl.x + lx * ca - lz * sa;
+          const gz = pl.z + lx * sa + lz * ca;
+          if (!isClear(gx, gz, 1.4)) continue;
+          const gy = getTerrainHeightAt(gx, gz, mapId) - 0.14;
+          const tiltX = (rand() - 0.5) * 0.16;
+          const tiltZ = (rand() - 0.5) * 0.18;
+          if (rand() > 0.38) {
+            pushMat(graveSlabMats, gx, gy, gz, tiltX, plotAngle + (rand() - 0.5) * 0.18, tiltZ, 0.9 + rand() * 0.25, 0.85 + rand() * 0.3, 1);
+            graveSlabCols.push(new THREE.Color(gravePal[Math.floor(rand() * gravePal.length)]));
+          } else {
+            pushMat(crossVMats, gx, gy, gz, tiltX, plotAngle, tiltZ, 1, 0.9 + rand() * 0.25, 1);
+            pushMat(crossHMats, gx, gy, gz, tiltX, plotAngle, tiltZ, 1, 1, 1);
+          }
+        }
+      }
+      // Short iron fence edge flanking each plot
+      const fx = pl.x - sa * 3.8;
+      const fz = pl.z + ca * 3.8;
+      if (isClear(fx, fz, 2.2)) addFenceSegment(fx, fz, plotAngle);
+      // Companion bare gnarled tree
+      const tx = pl.x + ca * 5.2;
+      const tz = pl.z + sa * 5.2;
+      if (isClear(tx, tz, 3.2)) {
+        const sc = 0.9 + rand() * 0.42;
+        addBareTree(tx, tz, sc, rand() * Math.PI * 2);
+        obstacles.push({ x: tx, z: tz, r: 0.72 * sc, camR: 1.55 * sc });
+      }
+    }
+
+    // Perimeter wrought-iron fence ring + dense bare trees framing the cemetery boundary
+    const rimFences = 88;
+    for (let i = 0; i < rimFences; i++) {
+      const a = (i / rimFences) * Math.PI * 2;
+      const rim = getArenaRadiusAtAngle(a, mapId) + 1.8;
+      const fx = Math.cos(a) * rim;
+      const fz = Math.sin(a) * rim;
+      addFenceSegment(fx, fz, a + Math.PI * 0.5);
+    }
+    const edgeTrees = 96;
+    for (let i = 0; i < edgeTrees; i++) {
+      const a = (i / edgeTrees) * Math.PI * 2 + (rand() - 0.5) * 0.06;
+      const rim = getArenaRadiusAtAngle(a, mapId);
+      const d = rim + 6.5 + rand() * 14;
+      addBareTree(Math.cos(a) * d, Math.sin(a) * d, 1.2 + rand() * 0.78, rand() * Math.PI * 2);
+    }
+
+    finalizeInstanced(worldGroup, createInstanced(graveSlabGeo, stoneMat, graveSlabMats.length), graveSlabMats, graveSlabCols);
+    finalizeInstanced(worldGroup, createInstanced(graveCrossVGeo, stoneMat, crossVMats.length), crossVMats);
+    finalizeInstanced(worldGroup, createInstanced(graveCrossHGeo, stoneMat, crossHMats.length), crossHMats);
+    finalizeInstanced(worldGroup, createInstanced(fenceRailGeo, ironMat, fenceRailMats.length), fenceRailMats);
+    finalizeInstanced(worldGroup, createInstanced(fencePicketGeo, ironMat, fencePicketMats.length), fencePicketMats);
+    finalizeInstanced(worldGroup, createInstanced(fencePostGeo, cryptWallMat, fencePostMats.length), fencePostMats);
+    finalizeInstanced(worldGroup, createInstanced(treeTrunkGeo, barkMat, trunkMats.length), trunkMats);
+    finalizeInstanced(worldGroup, createInstanced(treeBranchGeo, barkMat, branchMats.length), branchMats);
+
+    // Sparse muted dead grass tufts around soil
+    const tuftCount = 110;
+    const tuftGeo = new THREE.ConeGeometry(0.16, 0.48, 4);
+    tuftGeo.translate(0, 0.22, 0);
+    const tuftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, flatShading: true });
+    grassInst = createInstanced(tuftGeo, tuftMat, tuftCount, false, true);
+    const gCol = new THREE.Color();
+    let placed = 0;
+    for (let i = 0; i < tuftCount; i++) {
+      const a = rand() * Math.PI * 2;
+      const rim = getArenaRadiusAtAngle(a, mapId);
+      const d = 9 + rand() * (rim - 13);
+      const tx = Math.cos(a) * d;
+      const tz = Math.sin(a) * d;
+      if (getTerrainPathFactor(tx, tz, mapId) > 0.45) continue;
+      const s = 0.65 + rand() * 0.55;
+      const ry = rand() * Math.PI * 2;
+      grassBases.push({ x: tx, z: tz, s, ry, phase: rand() * Math.PI * 2 });
+      pVec.set(tx, getTerrainHeightAt(tx, tz, mapId) - 0.04, tz);
+      e.set(0, ry, 0);
+      q.setFromEuler(e);
+      sVec.set(s, s, s);
+      m.compose(pVec, q, sVec);
+      grassInst.setMatrixAt(placed, m);
+      gCol.setHex(i % 2 === 0 ? 0x616b4f : 0x525748);
+      grassInst.setColorAt(placed, gCol);
+      placed++;
+    }
+    grassInst.count = placed;
+    grassInst.instanceMatrix.needsUpdate = true;
+    if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
+    grassInst.computeBoundingSphere();
+    worldGroup.add(grassInst);
+  }
+
+  // 3. Subtle natural ambient motes (pollen in Forest, warm dust in Desert, cool mist specks in Graveyard)
+  const moteCount = 70;
+  const positions = new Float32Array(moteCount * 3);
+  for (let i = 0; i < moteCount; i++) {
+    positions[i * 3] = (rand() - 0.5) * 90;
+    positions[i * 3 + 1] = 1.2 + rand() * 11;
+    positions[i * 3 + 2] = (rand() - 0.5) * 90;
+  }
+  const ptGeo = new THREE.BufferGeometry();
+  ptGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const ptMat = new THREE.PointsMaterial({
+    color: isDesert ? 0xf5dfb3 : isGraveyard ? 0xbdd6eb : 0xfff8d6,
+    size: 0.16,
+    transparent: true,
+    opacity: isGraveyard ? 0.38 : 0.32,
+  });
+  const ambientParticles = new THREE.Points(ptGeo, ptMat);
+  worldGroup.add(ambientParticles);
+
+  return {
+    skyDome,
+    obstacles,
+    grassInst,
+    grassBases,
+    ambientParticles,
+  };
+}

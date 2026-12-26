@@ -556,11 +556,11 @@ export interface RunSummary {
   rewardedDoubleAvailable: boolean;
 }
 
-export const PLAY_RADIUS = 112;
-export const ARENA_OUTER_RADIUS = 235;
+export const PLAY_RADIUS = 108;
+export const ARENA_OUTER_RADIUS = 260;
 
 /**
- * Smooth irregular island/basin boundary shared by 3D world generation,
+ * Smooth irregular natural boundary shared by 3D world generation,
  * player/enemy collision clamping, spawn logic, and the top-right minimap.
  */
 export function getArenaRadiusAtAngle(angle: number, mapId: MapId): number {
@@ -574,59 +574,188 @@ export function getArenaRadiusAtAngle(angle: number, mapId: MapId): number {
       : 0.4;
   return (
     PLAY_RADIUS +
-    Math.sin(angle * 3 + seed) * 10.5 +
-    Math.cos(angle * 5 - seed * 1.3) * 6.4 +
-    Math.sin(angle * 7 + seed * 0.7) * 3.1
+    Math.sin(angle * 3 + seed) * 7.5 +
+    Math.cos(angle * 5 - seed * 1.3) * 4.5 +
+    Math.sin(angle * 2 + seed * 0.7) * 3.0
   );
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+export interface TerrainPlateauDef {
+  cx: number;
+  cz: number;
+  rTop: number;
+  rSlope: number;
+  height: number;
+  rampAngle: number; // angle from plateau center facing outward toward the ramp base
+  rampLength: number;
+  rampWidth: number;
+}
+
+export interface TerrainHillDef {
+  cx: number;
+  cz: number;
+  radius: number;
+  height: number;
+}
+
+export function getMapPlateaus(mapId: MapId): TerrainPlateauDef[] {
+  if (mapId === 'forgotten_forest') {
+    return [
+      { cx: -42, cz: -38, rTop: 12, rSlope: 19, height: 3.8, rampAngle: Math.PI * 0.25, rampLength: 16, rampWidth: 8.5 },
+      { cx: 48, cz: 34, rTop: 11, rSlope: 18, height: 3.4, rampAngle: -Math.PI * 0.78, rampLength: 15, rampWidth: 8.0 },
+    ];
+  }
+  if (mapId === 'volcanic_wasteland') {
+    // Desert sandstone mesas with wide runnable ramps
+    return [
+      { cx: -46, cz: -28, rTop: 13.5, rSlope: 21, height: 4.4, rampAngle: 0.42, rampLength: 18, rampWidth: 9.5 },
+      { cx: 44, cz: -40, rTop: 11, rSlope: 18, height: 3.6, rampAngle: Math.PI * 0.72, rampLength: 16, rampWidth: 8.5 },
+      { cx: 18, cz: 50, rTop: 10.5, rSlope: 17, height: 3.2, rampAngle: -Math.PI * 0.56, rampLength: 15, rampWidth: 8.0 },
+    ];
+  }
+  // Graveyard (frozen_abyss) & legacy fallback: raised terraced crypt mounds with broad ramps
+  return [
+    { cx: 0, cz: -46, rTop: 13, rSlope: 20, height: 3.2, rampAngle: Math.PI * 0.5, rampLength: 16, rampWidth: 9.5 },
+    { cx: -46, cz: 30, rTop: 10.5, rSlope: 17, height: 2.8, rampAngle: -0.45, rampLength: 14, rampWidth: 8.0 },
+  ];
+}
+
+export function getMapHills(mapId: MapId): TerrainHillDef[] {
+  if (mapId === 'forgotten_forest') {
+    return [
+      { cx: 44, cz: -38, radius: 24, height: 4.6 },
+      { cx: -46, cz: 42, radius: 26, height: 4.2 },
+      { cx: 6, cz: -58, radius: 22, height: 3.1 },
+    ];
+  }
+  if (mapId === 'volcanic_wasteland') {
+    return [
+      { cx: -42, cz: 42, radius: 26, height: 3.8 },
+      { cx: 56, cz: 18, radius: 22, height: 3.2 },
+    ];
+  }
+  return [
+    { cx: 46, cz: -14, radius: 22, height: 3.0 },
+    { cx: 36, cz: 46, radius: 24, height: 2.8 },
+  ];
+}
+
+function evalPlateauHeight(x: number, z: number, p: TerrainPlateauDef): number {
+  const dx = x - p.cx;
+  const dz = z - p.cz;
+  const d = Math.hypot(dx, dz);
+  if (d >= p.rSlope + p.rampLength) return 0;
+
+  let hBase = 0;
+  if (d <= p.rTop) {
+    hBase = p.height;
+  } else if (d < p.rSlope) {
+    hBase = p.height * (1 - smoothstep(p.rTop, p.rSlope, d));
+  }
+
+  // Smooth runnable ramp projecting outward from the plateau edge
+  const dirX = Math.cos(p.rampAngle);
+  const dirZ = Math.sin(p.rampAngle);
+  const along = dx * dirX + dz * dirZ;
+  const perp = Math.abs(-dx * dirZ + dz * dirX);
+  let hRamp = 0;
+  if (along >= p.rTop - 2 && along <= p.rTop + p.rampLength && perp <= p.rampWidth * 0.72) {
+    const tAlong = smoothstep(p.rTop - 1, p.rTop + p.rampLength, along);
+    const tSide = 1 - smoothstep(p.rampWidth * 0.36, p.rampWidth * 0.72, perp);
+    hRamp = p.height * (1 - tAlong) * tSide;
+  }
+  return Math.max(hBase, hRamp);
+}
+
 /**
- * Deterministic 3D terrain elevation (hills, valleys, terraced ridges, and slopes)
- * shared across ground mesh displacement, props, actors, drops, VFX, and camera follow.
- * Keeps a calm flat sanctuary around spawn (r < 9.5) for crisp menu framing.
+ * 0..1 blend indicating how close a point is to a dirt/stone path radiating
+ * naturally through the arena between groves and up onto plateaus.
+ */
+export function getTerrainPathFactor(x: number, z: number, mapId: MapId): number {
+  const r = Math.hypot(x, z);
+  const seed = mapId === 'volcanic_wasteland' ? 1.5 : mapId === 'frozen_abyss' ? 3.2 : 0.3;
+  // Soft central clearing path disk
+  let p = (1 - smoothstep(6.0, 12.0, r)) * 0.72;
+
+  // 3 gently winding dirt trails crossing the map
+  const angles =
+    mapId === 'frozen_abyss'
+      ? [Math.PI * 0.5, -Math.PI * 0.5, 0, Math.PI]
+      : [0.32 + seed, 2.38 + seed, 4.45 + seed];
+  for (let i = 0; i < angles.length; i++) {
+    const a = angles[i];
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const along = x * ca + z * sa;
+    if (along < -2 || along > PLAY_RADIUS + 8) continue;
+    const wiggle = Math.sin(along * 0.065 + i * 1.9 + seed) * 5.2;
+    const perp = Math.abs(-x * sa + z * ca - wiggle);
+    const width = mapId === 'frozen_abyss' ? 3.4 : 4.2;
+    const trail = (1 - smoothstep(width * 0.45, width, perp)) * (1 - smoothstep(PLAY_RADIUS - 14, PLAY_RADIUS + 4, along));
+    if (trail > p) p = trail;
+  }
+  return Math.max(0, Math.min(1, p));
+}
+
+/**
+ * Deterministic 3D terrain elevation shared identically across the ground mesh,
+ * props, player movement, enemies, pickups, chests, shrines, and camera checks.
+ * Mostly flat playable ground with a few large hills, flat-topped plateaus + ramps,
+ * and a flat horizon outside the rim (no bowl/dome curve!).
  */
 export function getTerrainHeightAt(x: number, z: number, mapId: MapId): number {
   const r = Math.hypot(x, z);
-  const centerBlend = Math.max(0, Math.min(1, (r - 9.5) / 14));
-  const smoothCenter = centerBlend * centerBlend * (3 - 2 * centerBlend);
+  const spawnFlat = smoothstep(10.0, 20.0, r);
 
-  const seed =
-    mapId === 'volcanic_wasteland'
-      ? 2.1
-      : mapId === 'frozen_abyss'
-      ? 4.3
-      : mapId === 'corrupted_void'
-      ? 6.7
-      : 0.8;
-
-  // Multi-octave rolling hills & diagonal ridges
-  let h =
-    Math.sin(x * 0.036 + seed) * Math.cos(z * 0.033 - seed * 0.6) * 4.4 +
-    Math.sin((x * 0.052 + z * 0.041) + seed * 1.4) * 2.15 +
-    Math.cos((x * 0.085 - z * 0.072) + seed * 0.5) * 0.92;
-
+  // Very gentle micro undulation so the ground feels organic without hurting combat sightlines
+  let h = 0;
   if (mapId === 'volcanic_wasteland') {
-    // Terraced volcanic caldera stepping upward toward the jagged crater rim
-    const terraced = h + Math.sin(h * 1.15) * 0.55;
-    const craterRise = Math.max(0, (r - 68) * 0.085);
-    h = terraced * 1.12 + craterRise;
-  } else if (mapId === 'frozen_abyss') {
-    // Sweeping glacier crests and shallow frozen valleys
-    h = Math.abs(Math.sin(x * 0.031 + seed)) * 3.8 + Math.cos(z * 0.048 - seed) * 2.4 - 1.2;
-  } else if (mapId === 'corrupted_void') {
-    // Undulating shattered stone plateaus with surreal stepped shelves
-    const plateau = Math.sin(x * 0.04 + seed) * Math.sin(z * 0.04 - seed) * 4.8;
-    h = Math.tanh(plateau * 0.55) * 4.2 + Math.cos(x * 0.075 + z * 0.068) * 1.1;
+    // Subtle rolling sand dunes across the desert floor
+    const dune =
+      Math.sin(x * 0.032 + z * 0.022 + 0.6) * 0.85 +
+      Math.cos(x * 0.055 - z * 0.042 + 1.2) * 0.35;
+    h = dune * spawnFlat;
+  } else if (mapId === 'forgotten_forest') {
+    const roll =
+      Math.sin(x * 0.028 + 0.4) * Math.cos(z * 0.025 - 0.3) * 0.48 +
+      Math.sin((x - z) * 0.042) * 0.18;
+    h = roll * spawnFlat;
   } else {
-    // Ashen Necropolis: rolling desert dunes + shallow sunken tombs
-    h += Math.sin(x * 0.022 - z * 0.018 + 0.5) * 2.2;
+    const roll =
+      Math.sin(x * 0.026 + 1.1) * Math.cos(z * 0.024 + 0.5) * 0.32;
+    h = roll * spawnFlat;
   }
 
-  // Gentle outer basin rise beyond the playable rim so the landscape hugs the horizon naturally
-  const rim = getArenaRadiusAtAngle(Math.atan2(z, x), mapId);
-  const outerLift = r > rim + 2 ? Math.min(28, Math.pow(r - (rim + 2), 1.32) * 0.16) : 0;
+  // Add distinct large hills
+  const hills = getMapHills(mapId);
+  for (let i = 0; i < hills.length; i++) {
+    const hl = hills[i];
+    const d = Math.hypot(x - hl.cx, z - hl.cz);
+    if (d < hl.radius) {
+      const t = 1 - smoothstep(0, hl.radius, d);
+      h += hl.height * Math.pow(t, 1.35);
+    }
+  }
 
-  return h * smoothCenter + outerLift;
+  // Add flat-topped plateaus with wide runnable ramps
+  const plateaus = getMapPlateaus(mapId);
+  let pMax = 0;
+  for (let i = 0; i < plateaus.length; i++) {
+    const ph = evalPlateauHeight(x, z, plateaus[i]);
+    if (ph > pMax) pMax = ph;
+  }
+  // Smoothly blend plateau/ramp height over base floor
+  h = Math.max(h, h * 0.25 + pMax);
+
+  // Fade gently back to flat level well past the playable edge (no dome/bowl!)
+  const rim = getArenaRadiusAtAngle(Math.atan2(z, x), mapId);
+  const outerFlat = 1 - smoothstep(rim + 22, rim + 68, r);
+  return h * outerFlat;
 }
 
 export function getTerrainNormalAt(

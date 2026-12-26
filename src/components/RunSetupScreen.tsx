@@ -410,17 +410,16 @@ export function RunSetupScreen({
           </div>
 
           <div className="pointer-events-auto border-t border-[#d8b468]/15 bg-[#070609]/94 px-4 py-4 sm:px-7 sm:py-5">
-            <div className="mx-auto grid max-w-6xl grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mx-auto grid max-w-6xl grid-cols-1 gap-3.5 sm:grid-cols-3">
               {MAP_LIST.map((m) => {
                 const selected = save.selectedMap === m.id;
                 const boss = BOSSES[m.bossId];
-                const hazard = m.hasLavaHazards
-                  ? 'Active magma vents'
-                  : m.slowFactor && m.slowFactor < 1
-                  ? 'Slippery frozen ice'
-                  : m.id === 'corrupted_void'
-                  ? 'Void rift & obelisks'
-                  : 'Balanced forest clearing';
+                const hazard =
+                  m.id === 'volcanic_wasteland'
+                    ? 'Sand dunes & mesas'
+                    : m.id === 'frozen_abyss' || m.id === 'corrupted_void'
+                    ? 'Moonlit crypts & graves'
+                    : 'Forest hills & trails';
 
                 return (
                   <button

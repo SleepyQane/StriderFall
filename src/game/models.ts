@@ -1682,175 +1682,62 @@ export function buildBossModel(bossId: BossId): EnemyMeshBundle {
 export function buildTreeProp(mapId: MapId, scale = 1, variant = 0): THREE.Group {
   const g = new THREE.Group();
   if (mapId === 'forgotten_forest') {
-    const trunkMat = makeMat(variant % 2 === 0 ? 0x26211e : 0x302925, 0.92, 0.04);
-    if (variant % 3 === 0) {
-      // Tall shadowed Ashen pine silhouette
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.54, 3.2, 6), trunkMat);
-      trunk.position.y = 1.6;
+    const trunkMat = makeMat(0x705139, 0.92, 0.02);
+    if (variant % 2 === 0) {
+      // Stylized low-poly pine
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.48, 2.8, 6), trunkMat);
+      trunk.position.y = 1.4;
       trunk.castShadow = true;
       trunk.receiveShadow = true;
       g.add(trunk);
-      const greens = [0x1b2b27, 0x213630, 0x274038, 0x324f45];
-      for (let i = 0; i < 4; i++) {
+      const greens = [0x356e3a, 0x3f7f41, 0x4c9149];
+      for (let i = 0; i < 3; i++) {
         const cone = new THREE.Mesh(
-          new THREE.ConeGeometry(2.2 - i * 0.44, 2.35 - i * 0.24, 7),
-          makeMat(greens[i], 0.88, 0.04)
+          new THREE.ConeGeometry(2.1 - i * 0.42, 2.4 - i * 0.25, 7),
+          makeMat(greens[i], 0.86, 0.02)
         );
-        cone.position.y = 2.6 + i * 1.25;
-        cone.rotation.y = i * 0.7;
+        cone.position.y = 2.6 + i * 1.35;
         cone.castShadow = true;
         g.add(cone);
       }
-    } else if (variant % 3 === 1) {
-      // Gnarled moonlit deadwood canopy
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.68, 2.8, 6), trunkMat);
+    } else {
+      // Stylized round deciduous tree
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.52, 2.8, 6), trunkMat);
       trunk.position.y = 1.4;
       trunk.castShadow = true;
       g.add(trunk);
-      const leafColors = [0x24332d, 0x2b3e37, 0x3c4d46];
-      const puffs: Array<[number, number, number, number]> = [
-        [0, 3.6, 0, 1.75],
-        [-1.05, 3.15, 0.45, 1.15],
-        [1.05, 3.25, -0.35, 1.2],
-        [0.2, 4.55, 0.2, 1.1],
-      ];
-      puffs.forEach(([x, y, z, r], i) => {
-        const leaf = new THREE.Mesh(
-          new THREE.DodecahedronGeometry(r, 0),
-          makeMat(leafColors[i % leafColors.length], 0.9, 0.03)
-        );
-        leaf.position.set(x, y, z);
-        leaf.scale.set(1.12, 0.86, 1.08);
-        leaf.castShadow = true;
-        g.add(leaf);
-      });
-    } else {
-      // Pale bone-birch with tarnished antique gold foliage
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.24, 0.42, 3.6, 6),
-        makeMat(0x8e8c84, 0.86, 0.04)
-      );
-      trunk.position.y = 1.8;
-      trunk.castShadow = true;
-      g.add(trunk);
-      const crownColors = [0x7c5a2b, 0x5c4628, 0x454f44];
-      for (let i = 0; i < 3; i++) {
-        const puff = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(1.35 - i * 0.22, 0),
-          makeMat(crownColors[(i + variant) % 3], 0.88, 0.04)
-        );
-        puff.position.set((i - 1) * 0.65, 3.65 + (i === 1 ? 0.85 : 0), (i % 2) * 0.3);
-        puff.castShadow = true;
-        g.add(puff);
-      }
+      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.75, 0), makeMat(0x559444, 0.86, 0.02));
+      crown.position.y = 3.85;
+      crown.scale.set(1.08, 0.92, 1.05);
+      crown.castShadow = true;
+      g.add(crown);
     }
-    // Base root tuft / moss mound
-    const moss = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.95, 1.25, 0.24, 6),
-      makeMat(0x4b7f3e, 0.95, 0.0)
-    );
-    moss.position.y = 0.12;
-    g.add(moss);
   } else if (mapId === 'volcanic_wasteland') {
-    const h = 3.4 + (variant % 3) * 1.1;
-    const rock = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.55, 1.75, h, 5),
-      makeMat(0x2a1f1d, 0.92, 0.1)
-    );
-    rock.position.y = h * 0.5;
-    rock.castShadow = true;
-    g.add(rock);
-    const sub = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.95, h * 0.62, 5),
-      makeMat(0x3b2824, 0.9, 0.08)
-    );
-    sub.position.set(1.0, h * 0.3, 0.5);
-    sub.rotation.z = -0.26;
-    sub.castShadow = true;
-    g.add(sub);
-    if (variant % 2 === 0) {
-      // Glowing magma crystal vein on top
-      const crystal = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.72, 0),
-        makeMat(0xff5a1f, 0.22, 0.2, 0xff5a1f, 1.25)
-      );
-      crystal.position.set(0.15, h * 0.92, 0.1);
-      crystal.scale.set(0.85, 1.35, 0.85);
-      g.add(crystal);
-    } else {
-      // Charred volcanic branch tree
-      const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.28, 2.2, 5), makeMat(0x1f1715, 0.95, 0.05));
-      branch.position.set(-0.6, h * 0.78, 0.25);
-      branch.rotation.z = 0.78;
-      g.add(branch);
-      const ember = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 6), makeMat(0xfb923c, 0.15, 0.1, 0xf97316, 1.6));
-      ember.position.set(-1.35, h * 0.92, 0.25);
-      g.add(ember);
-    }
-  } else if (mapId === 'frozen_abyss') {
-    if (variant % 2 === 0) {
-      // Snow-dusted frost pine
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 2.8, 6), makeMat(0x4b5563, 0.9, 0.04));
-      trunk.position.y = 1.4;
-      trunk.castShadow = true;
-      g.add(trunk);
-      for (let i = 0; i < 3; i++) {
-        const pine = new THREE.Mesh(
-          new THREE.ConeGeometry(2.0 - i * 0.45, 2.2 - i * 0.22, 6),
-          makeMat(0x2e6485, 0.72, 0.08)
-        );
-        pine.position.y = 2.6 + i * 1.3;
-        pine.castShadow = true;
-        g.add(pine);
-        const snow = new THREE.Mesh(
-          new THREE.ConeGeometry(1.45 - i * 0.34, 0.95 - i * 0.1, 6),
-          makeMat(0xe8f4fc, 0.6, 0.04)
-        );
-        snow.position.y = 3.25 + i * 1.3;
-        g.add(snow);
-      }
-    } else {
-      // Towering crystalline glacier spire
-      const h = 3.8 + (variant % 3) * 1.2;
-      const shard = new THREE.Mesh(
-        new THREE.ConeGeometry(1.22, h, 5),
-        makeMat(0x69b8e3, 0.18, 0.22, 0x38bdf8, 0.32)
-      );
-      shard.position.y = h * 0.5;
-      shard.castShadow = true;
-      g.add(shard);
-      const sub = new THREE.Mesh(
-        new THREE.ConeGeometry(0.72, h * 0.6, 5),
-        makeMat(0xd6effc, 0.16, 0.15, 0x7dd3fc, 0.24)
-      );
-      sub.position.set(0.85, h * 0.28, 0.35);
-      sub.rotation.z = -0.25;
-      g.add(sub);
-    }
+    // Saguaro cactus
+    const cactusMat = makeMat(0x5a8c4c, 0.85, 0.02);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 3.6, 7), cactusMat);
+    trunk.position.y = 1.8;
+    trunk.castShadow = true;
+    g.add(trunk);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 1.4, 6), cactusMat);
+    arm.position.set(0.65, 2.15, 0);
+    arm.rotation.z = -0.35;
+    g.add(arm);
   } else {
-    // Corrupted Void twisted crystal obelisk / spire
-    const h = 4.2 + (variant % 3) * 1.2;
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.78, 1.48, h * 0.45, 5),
-      makeMat(0x211438, 0.82, 0.25)
-    );
-    base.position.y = h * 0.225;
-    base.castShadow = true;
-    g.add(base);
-    const spire = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.95, 0),
-      makeMat(variant % 2 === 0 ? 0xc084fc : 0x38bdf8, 0.18, 0.45, variant % 2 === 0 ? 0xa855f7 : 0x0ea5e9, 0.95)
-    );
-    spire.position.y = h * 0.72;
-    spire.scale.set(0.85, 1.85, 0.85);
-    g.add(spire);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.18, 0.08, 5, 12),
-      makeMat(0xe879f9, 0.15, 0.3, 0xe879f9, 1.2)
-    );
-    ring.position.y = h * 0.56;
-    ring.rotation.x = Math.PI * 0.42;
-    g.add(ring);
+    // Bare gnarled graveyard tree
+    const bark = makeMat(0x4f4842, 0.94, 0.02);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.46, 3.6, 6), bark);
+    trunk.position.y = 1.8;
+    trunk.castShadow = true;
+    g.add(trunk);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.4;
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.2, 2.0, 5), bark);
+      br.position.set(Math.cos(a) * 0.55, 3.25 + (i % 2) * 0.35, Math.sin(a) * 0.55);
+      br.rotation.set(Math.sin(a) * 0.65, 0, -Math.cos(a) * 0.65);
+      br.castShadow = true;
+      g.add(br);
+    }
   }
   g.scale.setScalar(scale);
   return g;
@@ -1860,109 +1747,51 @@ export function buildRockCluster(mapId: MapId, scale = 1): THREE.Group {
   const g = new THREE.Group();
   const mainCol =
     mapId === 'forgotten_forest'
-      ? 0x262d2b
+      ? 0x7d837d
       : mapId === 'volcanic_wasteland'
-      ? 0x1e1615
-      : mapId === 'corrupted_void'
-      ? 0x191326
-      : 0x314354;
-  const accentCol =
-    mapId === 'forgotten_forest'
-      ? 0x355046
-      : mapId === 'volcanic_wasteland'
-      ? 0xd96b2f
-      : mapId === 'corrupted_void'
-      ? 0xa78bfa
-      : 0x8ab4d0;
-  const matMain = makeMat(mainCol, 0.68, 0.16);
-  const matAcc = makeMat(accentCol, mapId === 'forgotten_forest' || mapId === 'frozen_abyss' ? 0.55 : 0.2, 0.2, mapId === 'volcanic_wasteland' || mapId === 'corrupted_void' ? accentCol : 0x000000, mapId === 'volcanic_wasteland' || mapId === 'corrupted_void' ? 0.72 : 0);
+      ? 0xc69764
+      : 0x62676b;
+  const matMain = makeMat(mainCol, 0.9, 0.02);
 
   const b1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), matMain);
-  b1.position.set(0, 0.62, 0);
-  b1.scale.set(1.25, 0.78, 1.05);
+  b1.position.set(0, 0.55, 0);
+  b1.scale.set(1.25, 0.72, 1.05);
   b1.castShadow = true;
   b1.receiveShadow = true;
   g.add(b1);
 
-  const b2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 0), matMain);
-  b2.position.set(0.95, 0.42, 0.45);
-  b2.scale.set(1.05, 0.75, 0.9);
+  const b2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.7, 0), matMain);
+  b2.position.set(0.9, 0.36, 0.42);
+  b2.scale.set(1.05, 0.68, 0.9);
   b2.castShadow = true;
   g.add(b2);
-
-  const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), matAcc);
-  cap.position.set(mapId === 'volcanic_wasteland' || mapId === 'corrupted_void' ? -0.35 : 0, 1.08, 0.1);
-  cap.scale.set(mapId === 'volcanic_wasteland' || mapId === 'corrupted_void' ? 0.55 : 1.1, mapId === 'volcanic_wasteland' || mapId === 'corrupted_void' ? 1.15 : 0.32, mapId === 'volcanic_wasteland' || mapId === 'corrupted_void' ? 0.55 : 0.95);
-  g.add(cap);
 
   g.scale.setScalar(scale);
   return g;
 }
 
-export function buildBiomeDetail(mapId: MapId, variant = 0): THREE.Group {
+export function buildBiomeDetail(mapId: MapId, _variant = 0): THREE.Group {
   const g = new THREE.Group();
   if (mapId === 'forgotten_forest') {
-    if (variant % 2 === 0) {
-      // Cluster of glowing red/gold forest mushrooms
-      const stemMat = makeMat(0xf5ead2, 0.88, 0);
-      const capCol = variant % 4 === 0 ? 0xef4444 : 0xf59e0b;
-      const capMat = makeMat(capCol, 0.55, 0.05, capCol, 0.25);
-      const positions: Array<[number, number, number]> = [
-        [0, 0, 1],
-        [0.55, 0.25, 0.72],
-        [-0.45, 0.32, 0.58],
-      ];
-      positions.forEach(([x, z, s]) => {
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.14 * s, 0.52 * s, 5), stemMat);
-        stem.position.set(x, 0.26 * s, z);
-        g.add(stem);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.38 * s, 0.32 * s, 6), capMat);
-        cap.position.set(x, 0.58 * s, z);
-        g.add(cap);
-      });
-    } else {
-      // Berry bush cluster
-      const bushMat = makeMat(0x2f7d3a, 0.88, 0);
-      for (let i = 0; i < 3; i++) {
-        const b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55 - i * 0.08, 0), bushMat);
-        b.position.set((i - 1) * 0.45, 0.4, (i % 2) * 0.25);
-        b.castShadow = true;
-        g.add(b);
-      }
-      const berryMat = makeMat(0xf43f5e, 0.3, 0.1, 0xf43f5e, 0.35);
-      for (let i = 0; i < 4; i++) {
-        const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 5, 5), berryMat);
-        b.position.set((i - 1.5) * 0.35, 0.58, 0.42);
-        g.add(b);
-      }
+    const bushMat = makeMat(0x4b873e, 0.9, 0);
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5 - i * 0.07, 0), bushMat);
+      b.position.set((i - 1) * 0.4, 0.35, (i % 2) * 0.22);
+      b.castShadow = true;
+      g.add(b);
     }
   } else if (mapId === 'volcanic_wasteland') {
-    const cMat = makeMat(0xff6a26, 0.2, 0.2, 0xf97316, 1.35);
-    for (let i = 0; i < 3; i++) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.95 + i * 0.25, 5), cMat);
-      spike.position.set((i - 1) * 0.38, 0.45, (i % 2) * 0.2);
-      spike.rotation.z = (i - 1) * 0.3;
-      g.add(spike);
-    }
-  } else if (mapId === 'frozen_abyss') {
-    const iceMat = makeMat(0x7dd3fc, 0.18, 0.2, 0x38bdf8, 0.45);
-    for (let i = 0; i < 3; i++) {
-      const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.32 + i * 0.08, 0), iceMat);
-      s.scale.set(0.7, 1.6, 0.7);
-      s.position.set((i - 1) * 0.38, 0.42, (i % 2) * 0.2);
-      s.rotation.z = (i - 1) * 0.28;
-      g.add(s);
-    }
+    const shrubMat = makeMat(0x9a8f54, 0.92, 0);
+    const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), shrubMat);
+    s.position.y = 0.26;
+    s.scale.set(1.2, 0.65, 1.1);
+    g.add(s);
   } else {
-    const vMat = makeMat(variant % 2 === 0 ? 0xc084fc : 0x22d3ee, 0.18, 0.35, variant % 2 === 0 ? 0xa855f7 : 0x06b6d4, 1.25);
-    const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), vMat);
-    shard.scale.set(0.65, 1.85, 0.65);
-    shard.position.y = 0.75;
-    g.add(shard);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.05, 4, 10), vMat);
-    ring.rotation.x = Math.PI * 0.5;
-    ring.position.y = 0.1;
-    g.add(ring);
+    const stoneMat = makeMat(0x7c8287, 0.9, 0.02);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.05, 0.22), stoneMat);
+    slab.position.y = 0.5;
+    slab.castShadow = true;
+    g.add(slab);
   }
   return g;
 }
@@ -1971,51 +1800,22 @@ export function buildRuinPillar(mapId: MapId): THREE.Group {
   const g = new THREE.Group();
   const stoneColor =
     mapId === 'forgotten_forest'
-      ? 0x8b9288
+      ? 0x8d9187
       : mapId === 'volcanic_wasteland'
-      ? 0x3f3432
-      : mapId === 'corrupted_void'
-      ? 0x31234a
-      : 0x8da6b8;
-  const runeColor =
-    mapId === 'forgotten_forest'
-      ? 0x5eead4
-      : mapId === 'volcanic_wasteland'
-      ? 0xf97316
-      : mapId === 'corrupted_void'
-      ? 0xe879f9
-      : 0x7dd3fc;
+      ? 0xc4a173
+      : 0x6f757a;
+  const mat = makeMat(stoneColor, 0.9, 0.02);
 
-  const base = new THREE.Mesh(
-    new THREE.BoxGeometry(2.1, 0.6, 2.1),
-    makeMat(stoneColor, 0.88, 0.05)
-  );
-  base.position.y = 0.3;
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.45, 1.9), mat);
+  base.position.y = 0.22;
   base.receiveShadow = true;
   g.add(base);
 
-  const shaft = new THREE.Mesh(
-    new THREE.BoxGeometry(1.25, 3.6, 1.25),
-    makeMat(stoneColor, 0.85, 0.06)
-  );
-  shaft.position.y = 2.1;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.62, 2.8, 8), mat);
+  shaft.position.y = 1.8;
   shaft.castShadow = true;
   shaft.receiveShadow = true;
   g.add(shaft);
-
-  const cap = new THREE.Mesh(
-    new THREE.BoxGeometry(1.65, 0.45, 1.65),
-    makeMat(stoneColor, 0.82, 0.08)
-  );
-  cap.position.y = 4.05;
-  g.add(cap);
-
-  const rune = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.42, 0),
-    makeMat(runeColor, 0.22, 0.2, runeColor, 1.15)
-  );
-  rune.position.y = 4.85;
-  g.add(rune);
   return g;
 }
 
@@ -2023,36 +1823,22 @@ export function buildBiomeArch(mapId: MapId): THREE.Group {
   const g = new THREE.Group();
   const stoneColor =
     mapId === 'forgotten_forest'
-      ? 0x6f7c6c
+      ? 0x8b8f84
       : mapId === 'volcanic_wasteland'
-      ? 0x2d211e
-      : mapId === 'corrupted_void'
-      ? 0x281940
-      : 0x80aec9;
-  const glowColor =
-    mapId === 'forgotten_forest'
-      ? 0x4ade80
-      : mapId === 'volcanic_wasteland'
-      ? 0xff5a1f
-      : mapId === 'corrupted_void'
-      ? 0xc084fc
-      : 0x67e8f9;
-  const stone = makeMat(stoneColor, 0.88, 0.08);
-  const glowM = makeMat(glowColor, 0.2, 0.2, glowColor, 1.1);
+      ? 0xc49f71
+      : 0x6e747a;
+  const stone = makeMat(stoneColor, 0.9, 0.02);
 
   for (let side = -1; side <= 1; side += 2) {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(1.6, 8.2, 1.6), stone);
-    col.position.set(side * 3.8, 4.1, 0);
+    const col = new THREE.Mesh(new THREE.BoxGeometry(1.5, 6.4, 1.5), stone);
+    col.position.set(side * 3.5, 3.2, 0);
     col.castShadow = true;
     g.add(col);
   }
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(10.2, 1.5, 2.0), stone);
-  beam.position.set(0, 8.4, 0);
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.25, 1.8), stone);
+  beam.position.set(0, 6.8, 0);
   beam.castShadow = true;
   g.add(beam);
-  const keystone = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), glowM);
-  keystone.position.set(0, 9.8, 0);
-  g.add(keystone);
   return g;
 }
 

@@ -506,7 +506,6 @@ export default function App() {
         <MobileControls
           onMove={(dx, dz) => engineRef.current?.setTouchMove(dx, dz)}
           onDash={() => engineRef.current?.triggerDash()}
-          onSlideChange={(active) => engineRef.current?.setTouchSlide(active)}
           dashReadyRatio={hud.dashReadyRatio}
         />
       )}
