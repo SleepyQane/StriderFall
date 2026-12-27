@@ -242,44 +242,26 @@ export default function App() {
       {/* Subtle Chiaroscuro Vignette framing the live 3D arena (compositor-only, zero blur) */}
       <div className="cinema-vignette pointer-events-none fixed inset-0 z-10" />
 
-      {/* Main Menu Overlay (live surreal 3D sanctuary visible behind!) */}
+      {/* Main Menu Overlay (open bright retro 3D world visible behind!) */}
       {hud?.phase === 'menu' && !menuPanel && !showSetup && (
-        <div
-          className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-6 sm:p-10"
-          style={{
-            background:
-              'linear-gradient(90deg, rgba(6,5,10,0.72) 0%, rgba(6,5,10,0.28) 48%, rgba(6,5,10,0.12) 100%)',
-          }}
-        >
-          {/* Top Bar */}
+        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-7">
+          {/* Top Bar: Subtle Run Info Left, Mute + Coins Right */}
           <div className="flex items-start justify-between gap-4">
-            <div>
-              <h1 className="font-display text-4xl font-bold tracking-[0.08em] text-[#f3efe6] drop-shadow-[0_6px_28px_rgba(0,0,0,0.9)] sm:text-6xl">
-                Striderfall
-              </h1>
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-medium tracking-wide text-[#c8c0b0]/85 sm:text-sm">
-                <span>{selectedChar.name}</span>
-                <span aria-hidden="true" className="text-[#c9a45c]/70">·</span>
-                <span style={{ color: selectedMap.accent }}>{selectedMap.name}</span>
-                <span aria-hidden="true" className="text-[#c9a45c]/70">·</span>
-                <span>{selectedMode.name}</span>
-                {activeMutators.length > 0 && (
-                  <>
-                    <span aria-hidden="true" className="text-[#c9a45c]/70">·</span>
-                    <span className="font-mono-num text-[#d8b468]">+{mutatorBonusPct}% coins</span>
-                  </>
-                )}
-              </div>
-              <div className="font-mono-num mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-[#ebe7df]/55">
-                <span>Best {formatBestTime(save.stats.bestTime)}</span>
-                <span aria-hidden="true">·</span>
-                <span>{save.stats.totalRuns} runs</span>
-                <span aria-hidden="true">·</span>
-                <span>{dailyDone ? 'Daily claimed' : `Daily bounty +150 coins`}</span>
-              </div>
+            <div className="px-text-stroke-sm hidden text-[11px] font-bold tracking-wide text-[#f4f2ec]/90 sm:block">
+              <span>{selectedChar.name}</span>
+              <span aria-hidden="true" className="mx-1.5 text-[#f7cf6c]">·</span>
+              <span style={{ color: selectedMap.accent }}>{selectedMap.name}</span>
+              <span aria-hidden="true" className="mx-1.5 text-[#f7cf6c]">·</span>
+              <span>{selectedMode.name}</span>
+              {activeMutators.length > 0 && (
+                <>
+                  <span aria-hidden="true" className="mx-1.5 text-[#f7cf6c]">·</span>
+                  <span className="font-mono-num text-[#fde047]">+{mutatorBonusPct}%</span>
+                </>
+              )}
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-2.5">
+            <div className="pointer-events-auto ml-auto flex items-center gap-2">
               <button
                 onClick={() => {
                   sound.unlock();
@@ -287,29 +269,62 @@ export default function App() {
                 }}
                 aria-label={hud?.muted ? 'Unmute audio' : 'Mute audio'}
                 title={hud?.muted ? 'Unmute audio' : 'Mute audio'}
-                className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#d6c7a8]/20 bg-[#0b0a10]/88 text-[#ebe7df]/80 transition hover:border-[#c9a45c]/55 hover:text-[#f3efe6]"
+                className="px-btn flex h-10 w-10 items-center justify-center"
               >
-                {hud?.muted ? <VolumeX className="h-4 w-4 text-white/45" /> : <Volume2 className="h-4 w-4 text-[#c9a45c]" />}
+                {hud?.muted ? <VolumeX className="h-4 w-4 text-white/55" /> : <Volume2 className="h-4 w-4 text-[#f7cf6c]" />}
               </button>
-              <div className="font-mono-num flex h-10 items-center gap-2 rounded-lg border border-[#d6c7a8]/20 bg-[#0b0a10]/88 px-3.5 text-sm font-bold text-[#dfbc74]">
+              <div className="px-panel-soft font-mono-num flex h-10 items-center gap-2 px-3.5 text-sm font-bold text-[#fde047]">
                 <Coins className="h-4 w-4" />
-                <span>{save.coins}</span>
+                <span className="px-text-stroke-sm">{save.coins}</span>
               </div>
             </div>
           </div>
 
-          {/* Bottom Hub: Mode Tabs, One-Click Play + Customize, Navigation Dock, Next Unlock Tracker */}
-          <div className="pointer-events-auto flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div className="flex flex-col gap-3.5">
-              {/* Segmented Game Mode Selector */}
-              <div className="flex flex-wrap items-center gap-1.5">
+          {/* Centered Title & Corner-Bracketed PLAY Button over open 3D scene */}
+          <div className="pointer-events-none flex flex-1 flex-col items-center justify-center gap-6 px-4">
+            <div className="text-center">
+              <h1 className="font-display px-title-stroke text-4xl font-bold uppercase tracking-[0.06em] text-white sm:text-7xl">
+                Striderfall
+              </h1>
+              <p className="px-text-stroke-sm mt-2 text-xs font-bold tracking-wider text-[#f7cf6c] sm:text-sm">
+                Best {formatBestTime(save.stats.bestTime)} · {save.stats.totalRuns} Runs · {dailyDone ? 'Daily Claimed' : 'Daily Bounty +150'}
+              </p>
+            </div>
+
+            <div className="pointer-events-auto flex flex-col items-center gap-3">
+              <div className="px-corners">
+                <button
+                  onClick={() => {
+                    sound.unlock();
+                    handlePlay();
+                  }}
+                  className="px-btn flex h-16 min-w-[210px] items-center justify-center gap-3 px-10 font-display text-2xl font-bold uppercase tracking-[0.12em] text-white"
+                >
+                  <Play className="h-5 w-5 fill-current" />
+                  <span className="px-text-stroke">Play</span>
+                </button>
+              </div>
+
+              <button
+                onClick={() => {
+                  sound.unlock();
+                  handleOpenSetup();
+                }}
+                className="px-btn-blue flex h-11 items-center justify-center gap-2 px-6 font-display text-xs font-bold uppercase tracking-wider text-white sm:text-sm"
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                <span className="px-text-stroke-sm">Heroes & Biomes</span>
+              </button>
+
+              {/* Compact Mode Switcher Row */}
+              <div className="mt-1 flex max-w-xl flex-wrap items-center justify-center gap-1.5">
                 {(
                   [
-                    { id: 'classic' as GameModeId, accent: '#d8b468' },
-                    { id: 'daily' as GameModeId, accent: '#8ccab4' },
-                    { id: 'endless' as GameModeId, accent: '#8dbad6' },
-                    { id: 'boss_rush' as GameModeId, accent: '#d66868' },
-                    { id: 'challenge' as GameModeId, accent: '#b99de0' },
+                    { id: 'classic' as GameModeId, accent: '#f7cf6c' },
+                    { id: 'daily' as GameModeId, accent: '#5eead4' },
+                    { id: 'endless' as GameModeId, accent: '#7dd3fc' },
+                    { id: 'boss_rush' as GameModeId, accent: '#fb7185' },
+                    { id: 'challenge' as GameModeId, accent: '#e879f9' },
                   ] as const
                 ).map(({ id, accent }) => {
                   const status = getModeUnlockStatus(id, save.stats);
@@ -328,21 +343,21 @@ export default function App() {
                         handleSaveUpdate({ ...save, selectedMode: id });
                       }}
                       style={{
-                        borderColor: active ? accent : undefined,
-                        backgroundColor: active ? `${accent}20` : undefined,
+                        backgroundColor: active ? accent : undefined,
+                        color: active ? '#0b0e12' : undefined,
                       }}
-                      className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold tracking-wide transition whitespace-nowrap shrink-0 ${
+                      className={`px-panel-soft flex h-8 items-center gap-1.5 px-2.5 text-[11px] font-bold uppercase tracking-wide transition whitespace-nowrap shrink-0 ${
                         active
-                          ? 'text-[#f6f1e6]'
+                          ? 'shadow-[0_3px_0_#0b0e12]'
                           : status.unlocked
-                          ? 'border-white/12 bg-[#0b0a10]/85 text-[#ebe7df]/70 hover:border-white/30 hover:text-[#f6f1e6]'
-                          : 'cursor-not-allowed border-white/8 bg-[#09080d]/70 text-[#ebe7df]/35'
+                          ? 'text-[#f4f2ec]/85 hover:brightness-115'
+                          : 'cursor-not-allowed opacity-50'
                       }`}
                     >
-                      {!status.unlocked && <Lock className="h-3 w-3 text-[#c9a45c]" />}
+                      {!status.unlocked && <Lock className="h-3 w-3 text-[#f7cf6c]" />}
                       <span>{MODE_INFO[id].name.replace(' Mode', '').replace(' Survival', '')}</span>
                       {!status.unlocked && (
-                        <span className="font-mono-num text-[10px] text-[#c9a45c]/80">
+                        <span className="font-mono-num text-[10px] text-[#f7cf6c]">
                           {status.progress}/{status.target}
                         </span>
                       )}
@@ -350,84 +365,79 @@ export default function App() {
                   );
                 })}
               </div>
+            </div>
+          </div>
 
-              {/* Primary Launch Row: 1-Click Play + Customize Loadout */}
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  onClick={() => {
-                    sound.unlock();
-                    handlePlay();
-                  }}
-                  className="flex h-14 items-center justify-center gap-3 rounded-lg border border-[#e3c886]/65 bg-gradient-to-b from-[#d8b468] to-[#a9813c] px-10 font-display text-lg font-bold tracking-[0.12em] text-[#0d0a06] shadow-[0_12px_36px_rgba(0,0,0,0.65)] transition hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0 whitespace-nowrap shrink-0"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span>Play Now</span>
-                </button>
-                <button
-                  onClick={() => {
-                    sound.unlock();
-                    handleOpenSetup();
-                  }}
-                  className="flex h-14 items-center justify-center gap-2.5 rounded-lg border border-[#d6c7a8]/24 bg-[#0b0a10]/90 px-6 text-sm font-semibold tracking-wide text-[#ebe7df] transition hover:-translate-y-0.5 hover:border-[#c9a45c]/55 hover:bg-[#14121c] whitespace-nowrap shrink-0"
-                >
-                  <SlidersHorizontal className="h-4 w-4 text-[#c9a45c]" />
-                  <span>Heroes & Biomes</span>
-                </button>
-              </div>
+          {/* Left Vertical Matte Beveled Button Stack (matching reference menu) */}
+          <div className="pointer-events-auto fixed bottom-6 left-4 hidden flex-col gap-2 sm:left-6 md:flex">
+            {[
+              { id: 'upgrades' as const, label: 'Upgrades', icon: ShoppingBag, highlight: canAffordUpgrade },
+              { id: 'achievements' as const, label: 'Achievements', icon: Award, highlight: false },
+              { id: 'bestiary' as const, label: 'Bestiary', icon: BookOpen, highlight: false },
+              { id: 'stats' as const, label: 'Stats', icon: BarChart3, highlight: false },
+              { id: 'howto' as const, label: 'Guide', icon: HelpCircle, highlight: false },
+              { id: 'settings' as const, label: 'Settings', icon: SettingsIcon, highlight: false },
+            ].map(({ id, label, icon: Icon, highlight }) => (
+              <button
+                key={id}
+                onClick={() => setMenuPanel(id)}
+                className={`${
+                  highlight ? 'px-btn-gold' : 'px-btn'
+                } flex h-10 w-[164px] items-center gap-2.5 px-3 font-display text-xs font-bold uppercase tracking-wide whitespace-nowrap`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className={highlight ? '' : 'px-text-stroke-sm'}>{label}</span>
+              </button>
+            ))}
+          </div>
 
-              {/* Clean Obsidian Navigation Dock */}
-              <div className="flex flex-wrap items-center gap-2">
-                {[
-                  { id: 'upgrades' as const, label: 'Upgrades', icon: ShoppingBag, highlight: canAffordUpgrade },
-                  { id: 'achievements' as const, label: 'Achievements', icon: Award, highlight: false },
-                  { id: 'bestiary' as const, label: 'Bestiary', icon: BookOpen, highlight: false },
-                  { id: 'stats' as const, label: 'Stats', icon: BarChart3, highlight: false },
-                  { id: 'howto' as const, label: 'Guide', icon: HelpCircle, highlight: false },
-                  { id: 'settings' as const, label: 'Settings', icon: SettingsIcon, highlight: false },
-                ].map(({ id, label, icon: Icon, highlight }) => (
-                  <button
-                    key={id}
-                    onClick={() => setMenuPanel(id)}
-                    className={`flex h-10 items-center gap-2 rounded-lg border px-3.5 text-xs font-semibold tracking-wide transition hover:-translate-y-0.5 whitespace-nowrap shrink-0 ${
-                      highlight
-                        ? 'border-[#c9a45c]/60 bg-[#1a150e]/92 text-[#f3dfb0] hover:border-[#e3c886]'
-                        : 'border-white/12 bg-[#0b0a10]/88 text-[#ebe7df]/80 hover:border-white/30 hover:text-[#f6f1e6]'
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" style={{ color: highlight ? '#dfbc74' : '#a8a298' }} />
-                    <span>{label}</span>
-                    {highlight && (
-                      <span className="font-mono-num text-[10px] text-[#dfbc74]">Ready</span>
-                    )}
-                  </button>
-                ))}
-              </div>
+          {/* Bottom Row: Mobile Navigation + Right Next Unlock / Controls */}
+          <div className="pointer-events-auto flex flex-col gap-2 md:flex-row md:items-end md:justify-end">
+            <div className="flex flex-wrap justify-center gap-1.5 md:hidden">
+              {[
+                { id: 'upgrades' as const, label: 'Upgrades', icon: ShoppingBag, highlight: canAffordUpgrade },
+                { id: 'achievements' as const, label: 'Awards', icon: Award, highlight: false },
+                { id: 'bestiary' as const, label: 'Bestiary', icon: BookOpen, highlight: false },
+                { id: 'stats' as const, label: 'Stats', icon: BarChart3, highlight: false },
+                { id: 'howto' as const, label: 'Guide', icon: HelpCircle, highlight: false },
+                { id: 'settings' as const, label: 'Settings', icon: SettingsIcon, highlight: false },
+              ].map(({ id, label, icon: Icon, highlight }) => (
+                <button
+                  key={id}
+                  onClick={() => setMenuPanel(id)}
+                  className={`${
+                    highlight ? 'px-btn-gold' : 'px-btn'
+                  } flex h-9 items-center gap-1.5 px-2.5 font-display text-[10px] font-bold uppercase`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{label}</span>
+                </button>
+              ))}
             </div>
 
-            {/* Right Column: Next Unlock Micro-Goal Retention Card */}
-            <div className="flex flex-col items-start gap-2.5 lg:items-end">
+            <div className="flex flex-col items-end gap-2">
               {nextGoal && (
-                <div className="w-full max-w-xs rounded-lg border border-[#d6c7a8]/18 bg-[#0b0a10]/88 p-4">
-                  <div className="flex items-baseline justify-between gap-2 text-[11px] text-[#c8c0b0]/65">
+                <div className="px-panel-soft hidden w-64 p-3 sm:block">
+                  <div className="flex items-baseline justify-between gap-2 text-[10px] font-bold uppercase tracking-wide text-[#cbd5e1]">
                     <span>Next Unlock</span>
-                    <span className="font-mono-num text-[#dfbc74]">
+                    <span className="font-mono-num text-[#fde047]">
                       {nextGoal.progress}/{nextGoal.target}
                     </span>
                   </div>
-                  <div className="mt-1 font-display text-sm font-bold tracking-wide text-[#f3efe6]">
+                  <div className="px-text-stroke-sm mt-1 font-display text-xs font-bold text-white">
                     {nextGoal.title}
                   </div>
-                  <div className="mt-0.5 text-xs text-[#c8c0b0]/70">{nextGoal.desc}</div>
-                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                  <div className="mt-0.5 text-[11px] text-[#cbd5e1]/85">{nextGoal.desc}</div>
+                  <div className="mt-2 h-2.5 w-full border-2 border-[#0b0e12] bg-[#0f1419]">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#8f6c32] to-[#dfbc74] transition-all"
+                      className="h-full bg-[#38bdf8] transition-all"
                       style={{ width: `${Math.max(4, nextGoal.pct)}%` }}
                     />
                   </div>
                 </div>
               )}
-              <div className="hidden text-right text-[11px] tracking-wide text-[#c8c0b0]/55 lg:block">
-                WASD Move · Space Jump · Esc Pause
+              <div className="px-text-stroke-sm hidden text-right text-[11px] font-bold tracking-wide text-[#f4f2ec]/90 lg:block">
+                W/S Move · A/D Turn · Space Jump · Esc Pause
               </div>
             </div>
           </div>

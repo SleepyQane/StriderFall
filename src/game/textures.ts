@@ -14,7 +14,6 @@ function smoothstep01(t: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Seamless tileable 2D value noise on [0, 1) with integer period. */
 function tileableValueNoise(u: number, v: number, period: number, seed: number): number {
   const x = u * period;
   const y = v * period;
@@ -22,18 +21,15 @@ function tileableValueNoise(u: number, v: number, period: number, seed: number):
   const iy = Math.floor(y);
   const fx = smoothstep01(x - ix);
   const fy = smoothstep01(y - iy);
-
   const a = hash2(ix, iy, period, seed);
   const b = hash2(ix + 1, iy, period, seed);
   const c = hash2(ix, iy + 1, period, seed);
   const d = hash2(ix + 1, iy + 1, period, seed);
-
   const top = a + (b - a) * fx;
   const bot = c + (d - c) * fx;
   return top + (bot - top) * fy;
 }
 
-/** Seamless tileable multi-octave FBM noise returning roughly [0, 1]. */
 function tileableFbm(u: number, v: number, basePeriod: number, octaves: number, seed: number): number {
   let sum = 0;
   let amp = 0.5;
@@ -48,24 +44,14 @@ function tileableFbm(u: number, v: number, basePeriod: number, octaves: number, 
   return sum / norm;
 }
 
-/** Seamless ridged noise for rock cracks & cliff strata. */
-function tileableRidge(u: number, v: number, basePeriod: number, octaves: number, seed: number): number {
-  let sum = 0;
-  let amp = 0.5;
-  let norm = 0;
-  let period = basePeriod;
-  for (let o = 0; o < octaves; o++) {
-    const n = tileableValueNoise(u, v, period, seed + o * 131);
-    const ridge = 1 - Math.abs(n * 2 - 1);
-    sum += ridge * ridge * amp;
-    norm += amp;
-    amp *= 0.5;
-    period *= 2;
-  }
-  return sum / norm;
+function quantize(v: number, steps: number): number {
+  return Math.round(v * steps) / steps;
 }
 
-/** Builds a tileable tangent-space normal map canvas from a float heightfield [0..1]. */
+function clampByte(v: number): number {
+  return v < 0 ? 0 : v > 255 ? 255 : v | 0;
+}
+
 function heightfieldToNormalCanvas(heights: Float32Array, size: number, strength: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -73,52 +59,36 @@ function heightfieldToNormalCanvas(heights: Float32Array, size: number, strength
   const ctx = canvas.getContext('2d')!;
   const img = ctx.createImageData(size, size);
   const data = img.data;
-
-  const sample = (x: number, y: number) => {
-    const wx = ((x % size) + size) % size;
-    const wy = ((y % size) + size) % size;
-    return heights[wy * size + wx];
-  };
-
+  const sample = (x: number, y: number) => heights[(((y % size) + size) % size) * size + (((x % size) + size) % size)];
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      // 3x3 Sobel derivative for smooth, crisp bumps and cracks
-      const tl = sample(x - 1, y - 1);
-      const t = sample(x, y - 1);
-      const tr = sample(x + 1, y - 1);
-      const l = sample(x - 1, y);
-      const r = sample(x + 1, y);
-      const bl = sample(x - 1, y + 1);
-      const b = sample(x, y + 1);
-      const br = sample(x + 1, y + 1);
-
-      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
-      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
-      const dz = 1.0;
-      const invLen = 1 / Math.hypot(dx, dy, dz);
-
+      const dx = (sample(x + 1, y) - sample(x - 1, y)) * strength;
+      const dy = (sample(x, y + 1) - sample(x, y - 1)) * strength;
+      const invLen = 1 / Math.hypot(dx, dy, 1);
       const idx = (y * size + x) * 4;
       data[idx] = Math.round((-dx * invLen * 0.5 + 0.5) * 255);
       data[idx + 1] = Math.round((-dy * invLen * 0.5 + 0.5) * 255);
-      data[idx + 2] = Math.round((dz * invLen * 0.5 + 0.5) * 255);
+      data[idx + 2] = Math.round((invLen * 0.5 + 0.5) * 255);
       data[idx + 3] = 255;
     }
   }
-
   ctx.putImageData(img, 0, 0);
   return canvas;
 }
 
-function makeSeededRand(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
-
-function clampByte(v: number): number {
-  return v < 0 ? 0 : v > 255 ? 255 : v | 0;
+/** Configures a crisp nearest-neighbor retro pixel texture (no blurry mipmaps). */
+function configurePixelTexture(canvas: HTMLCanvasElement, srgb: boolean, repeat: number): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.anisotropy = 1;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 export interface GroundPBRMaps {
@@ -128,32 +98,27 @@ export interface GroundPBRMaps {
 }
 
 /**
- * Generates seamless tileable procedural ground PBR maps from multi-octave noise:
- * - Forest: organic grass patches, clover, tiny pebbles, soft dirt variation
- * - Desert: wind-rippled golden sand ridges, fine sand grain, pebble grit
- * - Graveyard: dark loamy earth clumps, muted dead grass patches, cracked gravel
- *
- * Near-neutral high-key albedo multiplies cleanly with terrain vertex colors.
- * Both albedo and the Sobel tangent-space normal map derive from the exact same heightfield.
+ * Generates crisp 48x48 nearest-neighbor pixel-art terrain textures inspired by
+ * classic low-poly retro survival games (patchy grass pixels, blocky sand ripples,
+ * loamy moss soil + pebbles) with quantized palette ramps.
  */
-export function createGroundPBRMaps(map: MapDef, maxAnisotropy: number): GroundPBRMaps {
-  const size = 256;
+export function createGroundPBRMaps(map: MapDef, _maxAnisotropy: number): GroundPBRMaps {
+  const size = 48;
   const isDesert = map.id === 'volcanic_wasteland';
   const isGraveyard = map.id === 'frozen_abyss' || map.id === 'corrupted_void';
   const seed = isDesert ? 202 : isGraveyard ? 303 : 101;
-  const rand = makeSeededRand(seed);
 
   const heights = new Float32Array(size * size);
-  const albedoCanvas = document.createElement('canvas');
-  albedoCanvas.width = size;
-  albedoCanvas.height = size;
-  const aCtx = albedoCanvas.getContext('2d')!;
+  const aCanvas = document.createElement('canvas');
+  aCanvas.width = size;
+  aCanvas.height = size;
+  const aCtx = aCanvas.getContext('2d')!;
   const aImg = aCtx.createImageData(size, size);
 
-  const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = size;
-  roughCanvas.height = size;
-  const rCtx = roughCanvas.getContext('2d')!;
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = size;
+  rCanvas.height = size;
+  const rCtx = rCanvas.getContext('2d')!;
   const rImg = rCtx.createImageData(size, size);
 
   for (let y = 0; y < size; y++) {
@@ -163,54 +128,64 @@ export function createGroundPBRMaps(map: MapDef, maxAnisotropy: number): GroundP
       const i = y * size + x;
       const idx = i * 4;
 
-      // Multi-octave organic base noise (never grid/hex)
-      const macro = tileableFbm(u, v, 4, 3, seed);
-      const mid = tileableFbm(u, v, 10, 2, seed + 511);
-      const grain = tileableValueNoise(u, v, 64, seed + 997);
+      const macro = tileableFbm(u, v, 4, 2, seed);
+      const clump = hash2(x, y, size, seed + 71);
+      const detail = tileableValueNoise(u, v, 12, seed + 313);
 
       let h = 0.5;
-      let ar = 230;
-      let ag = 230;
-      let ab = 226;
-      let rough = 0.94;
+      let ar = 220;
+      let ag = 220;
+      let ab = 220;
+      let rough = 0.96;
 
       if (isDesert) {
-        // Seamless wind-rippled sand warped by organic noise + fine sand grain
-        const warp = (macro - 0.5) * 0.24 + (mid - 0.5) * 0.08;
-        const ripple = Math.sin((v * 14 + warp) * Math.PI * 2) * 0.5 + 0.5;
-        const ridge = Math.pow(ripple, 1.35);
-        h = ridge * 0.56 + macro * 0.22 + grain * 0.22;
-
-        // Warm sand tonal variation (multiplies with golden vertex colors)
+        // Chunky wind-rippled golden sand pixel bands
+        const wave = Math.sin((v * 6 + macro * 1.4) * Math.PI * 2) * 0.5 + 0.5;
+        h = quantize(wave * 0.6 + macro * 0.25 + clump * 0.15, 5);
         const shade = 0.8 + h * 0.34;
-        ar = clampByte(232 * shade + (grain - 0.5) * 20);
-        ag = clampByte(226 * shade + (grain - 0.5) * 18);
-        ab = clampByte(212 * shade + (grain - 0.5) * 14);
-        // Sand is mostly matte with tiny quartz grain shimmer on sunlit crests
-        rough = 0.87 + (1 - ridge) * 0.08 + (grain > 0.86 ? -0.14 : 0);
+        ar = clampByte(242 * shade);
+        ag = clampByte(226 * shade);
+        ab = clampByte(192 * shade);
+        if (clump > 0.93) {
+          ar = clampByte(ar - 28);
+          ag = clampByte(ag - 28);
+          ab = clampByte(ab - 24);
+        }
+        rough = clump > 0.9 ? 0.84 : 0.95;
       } else if (isGraveyard) {
-        // Loamy earth clumps, cracked soil seams, sparse dead grass mottling
-        const crack = 1 - tileableRidge(u, v, 6, 3, seed + 331);
-        const loam = macro * 0.5 + mid * 0.32 + grain * 0.18;
-        h = loam * 0.72 + crack * 0.28;
-
-        const shade = 0.76 + loam * 0.38 - (1 - crack) * 0.14;
-        const mossTint = macro > 0.58 ? (macro - 0.58) * 1.4 : 0;
-        ar = clampByte(216 * shade - mossTint * 14);
-        ag = clampByte(218 * shade + mossTint * 12);
-        ab = clampByte(212 * shade - mossTint * 20);
-        rough = 0.91 + (1 - h) * 0.07;
+        // Chunky dark soil & olive dead-grass moss clusters
+        h = quantize(macro * 0.55 + detail * 0.25 + clump * 0.2, 5);
+        const shade = 0.72 + h * 0.42;
+        const moss = detail > 0.62 ? 1 : 0;
+        ar = clampByte((moss ? 186 : 196) * shade);
+        ag = clampByte((moss ? 210 : 198) * shade);
+        ab = clampByte((moss ? 176 : 194) * shade);
+        if (clump > 0.95) {
+          // Tiny pale stone pebbles
+          ar = 195;
+          ag = 200;
+          ab = 205;
+        }
+        rough = 0.96;
       } else {
-        // Forest meadow: soft organic grass patches + tiny dirt & clover mottling
-        const tuft = tileableFbm(u, v, 16, 2, seed + 701);
-        h = macro * 0.42 + mid * 0.32 + tuft * 0.16 + grain * 0.1;
-
-        const shade = 0.82 + h * 0.3;
-        const warmDirt = Math.max(0, 0.36 - macro) * 1.5;
-        ar = clampByte(214 * shade + warmDirt * 24);
-        ag = clampByte(228 * shade - warmDirt * 10);
-        ab = clampByte(206 * shade - warmDirt * 18);
-        rough = 0.88 + (1 - tuft) * 0.09;
+        // Forest: rich retro pixel-grass tufts, clover flecks, and olive moss patches
+        h = quantize(macro * 0.5 + detail * 0.3 + clump * 0.2, 5);
+        const shade = 0.78 + h * 0.38;
+        const warm = macro < 0.36 ? 1 : 0;
+        ar = clampByte((warm ? 218 : 198) * shade);
+        ag = clampByte((warm ? 214 : 236) * shade);
+        ab = clampByte((warm ? 178 : 182) * shade);
+        if (clump > 0.965) {
+          // Tiny bright sunlit clover/blade pixel speck
+          ar = 232;
+          ag = 248;
+          ab = 186;
+        } else if (clump < 0.03) {
+          ar = 128;
+          ag = 152;
+          ab = 112;
+        }
+        rough = 0.95;
       }
 
       heights[i] = Math.max(0, Math.min(1, h));
@@ -219,7 +194,7 @@ export function createGroundPBRMaps(map: MapDef, maxAnisotropy: number): GroundP
       aImg.data[idx + 2] = ab;
       aImg.data[idx + 3] = 255;
 
-      const rb = clampByte(Math.max(0.68, Math.min(0.99, rough)) * 255);
+      const rb = clampByte(rough * 255);
       rImg.data[idx] = rb;
       rImg.data[idx + 1] = rb;
       rImg.data[idx + 2] = rb;
@@ -230,77 +205,12 @@ export function createGroundPBRMaps(map: MapDef, maxAnisotropy: number): GroundP
   aCtx.putImageData(aImg, 0, 0);
   rCtx.putImageData(rImg, 0, 0);
 
-  // Subtle organic blade/pebble strokes stamped onto albedo AND matching heightfield
-  const stampHeightDot = (cx: number, cy: number, r: number, delta: number) => {
-    const rInt = Math.ceil(r);
-    for (let dy = -rInt; dy <= rInt; dy++) {
-      for (let dx = -rInt; dx <= rInt; dx++) {
-        const d2 = dx * dx + dy * dy;
-        if (d2 > r * r) continue;
-        const w = 1 - Math.sqrt(d2) / Math.max(0.5, r);
-        const px = ((Math.round(cx) + dx) % size + size) % size;
-        const py = ((Math.round(cy) + dy) % size + size) % size;
-        const idx = py * size + px;
-        heights[idx] = Math.max(0, Math.min(1, heights[idx] + delta * w));
-      }
-    }
-  };
-
-  if (!isDesert) {
-    // Organic grass blade wisps (Forest) or dead grass wisps (Graveyard)
-    const count = isGraveyard ? 260 : 480;
-    for (let i = 0; i < count; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      const len = 3 + rand() * 6;
-      const tilt = (rand() - 0.5) * 0.9;
-      aCtx.strokeStyle = isGraveyard
-        ? rand() > 0.45 ? '#c4c7b4' : '#858879'
-        : rand() > 0.5 ? '#f5ffea' : '#aec299';
-      aCtx.globalAlpha = 0.22 + rand() * 0.14;
-      aCtx.lineWidth = 1.1 + rand() * 1.0;
-      aCtx.beginPath();
-      aCtx.moveTo(x, y);
-      aCtx.lineTo(x + Math.sin(tilt) * len, y - Math.cos(tilt) * len);
-      aCtx.stroke();
-      stampHeightDot(x, y, 1.4, rand() > 0.5 ? 0.1 : -0.06);
-    }
-    aCtx.globalAlpha = 1;
-  }
-
-  // Scattered small pebbles matched between albedo and normal map
-  const pebbleCount = isDesert ? 120 : isGraveyard ? 180 : 90;
-  for (let i = 0; i < pebbleCount; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const r = 1.0 + rand() * 2.1;
-    aCtx.fillStyle = isDesert
-      ? rand() > 0.5 ? '#e6cba1' : '#9c7d55'
-      : rand() > 0.5 ? '#c5c7bf' : '#7b7f78';
-    aCtx.globalAlpha = 0.3;
-    aCtx.beginPath();
-    aCtx.arc(x, y, r, 0, Math.PI * 2);
-    aCtx.fill();
-    stampHeightDot(x, y, r, 0.22);
-  }
-  aCtx.globalAlpha = 1;
-
-  const normalCanvas = heightfieldToNormalCanvas(heights, size, isDesert ? 2.4 : isGraveyard ? 3.2 : 2.5);
-
-  const configure = (canvas: HTMLCanvasElement, srgb: boolean, repeat: number) => {
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(repeat, repeat);
-    tex.anisotropy = Math.max(1, maxAnisotropy);
-    return tex;
-  };
+  const nCanvas = heightfieldToNormalCanvas(heights, size, isDesert ? 2.1 : 2.3);
 
   return {
-    albedo: configure(albedoCanvas, true, 24),
-    normal: configure(normalCanvas, false, 24),
-    roughness: configure(roughCanvas, false, 24),
+    albedo: configurePixelTexture(aCanvas, true, 32),
+    normal: configurePixelTexture(nCanvas, false, 32),
+    roughness: configurePixelTexture(rCanvas, false, 32),
   };
 }
 
@@ -311,15 +221,13 @@ export interface RockPBRMaps {
 }
 
 /**
- * Generates seamless tileable rock/cliff/stone PBR maps with strata, cracks,
- * and surface grit derived from a single noise heightfield.
- * Multiplies cleanly with per-instance rock/mesa/gravestone colors.
+ * Generates crisp 48x48 pixel-art rock/mesa/grave stone textures.
  */
 export function createRockPBRMaps(
   style: 'forest' | 'desert' | 'graveyard',
-  maxAnisotropy: number
+  _maxAnisotropy: number
 ): RockPBRMaps {
-  const size = 256;
+  const size = 48;
   const seed = style === 'desert' ? 611 : style === 'graveyard' ? 722 : 505;
   const heights = new Float32Array(size * size);
 
@@ -342,109 +250,198 @@ export function createRockPBRMaps(
       const i = y * size + x;
       const idx = i * 4;
 
-      const macro = tileableFbm(u, v, 4, 3, seed);
-      const cracks = tileableRidge(u, v, 5, 3, seed + 173);
-      const grit = tileableValueNoise(u, v, 32, seed + 409);
+      const macro = tileableFbm(u, v, 4, 2, seed);
+      const speck = hash2(x, y, size, seed + 409);
+      const strata = style === 'desert' ? Math.sin((v * 5 + macro * 0.6) * Math.PI * 2) * 0.5 + 0.5 : macro;
+      const h = quantize(macro * 0.45 + strata * 0.35 + speck * 0.2, 5);
+      const shade = 0.72 + h * 0.42;
 
-      // Desert mesas get horizontal sedimentary rock strata
-      const strata =
-        style === 'desert'
-          ? Math.sin((v * 10 + (macro - 0.5) * 0.6) * Math.PI * 2) * 0.5 + 0.5
-          : macro;
-
-      const crevice = Math.pow(cracks, 2.2); // sharp narrow crack ridges -> recessed grooves
-      const h = Math.max(0, Math.min(1, macro * 0.42 + strata * 0.24 + grit * 0.16 + (1 - crevice) * 0.26));
-
-      const shade = 0.72 + h * 0.38 - crevice * 0.26;
-      const moss = style === 'forest' && macro > 0.62 ? (macro - 0.62) * 1.15 : 0;
-      const lichen = style === 'graveyard' && macro > 0.66 ? (macro - 0.66) * 0.9 : 0;
-
-      const base = style === 'desert' ? 236 : 226;
-      aImg.data[idx] = clampByte(base * shade - moss * 34 - lichen * 18);
-      aImg.data[idx + 1] = clampByte((base + (style === 'forest' ? 4 : 0)) * shade + moss * 18 + lichen * 8);
-      aImg.data[idx + 2] = clampByte((base - (style === 'desert' ? 14 : 2)) * shade - moss * 32 - lichen * 14);
+      const moss = style === 'forest' && macro > 0.6 && y < size * 0.42 ? 1 : 0;
+      const base = style === 'desert' ? 236 : 212;
+      aImg.data[idx] = clampByte((moss ? 148 : base) * shade);
+      aImg.data[idx + 1] = clampByte((moss ? 196 : base + 2) * shade);
+      aImg.data[idx + 2] = clampByte((moss ? 124 : base - (style === 'desert' ? 24 : 0)) * shade);
       aImg.data[idx + 3] = 255;
 
-      const rough = 0.88 + crevice * 0.1 + (1 - grit) * 0.04;
-      const rb = clampByte(Math.min(0.99, rough) * 255);
+      const rb = clampByte((0.92 + (1 - h) * 0.06) * 255);
       rImg.data[idx] = rb;
       rImg.data[idx + 1] = rb;
       rImg.data[idx + 2] = rb;
       rImg.data[idx + 3] = 255;
-
       heights[i] = h;
     }
   }
 
   aCtx.putImageData(aImg, 0, 0);
   rCtx.putImageData(rImg, 0, 0);
-
-  const normalCanvas = heightfieldToNormalCanvas(heights, size, style === 'desert' ? 4.0 : 3.8);
-
-  const configure = (canvas: HTMLCanvasElement, srgb: boolean) => {
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1.5, 1.5);
-    tex.anisotropy = Math.max(1, maxAnisotropy);
-    return tex;
-  };
+  const nCanvas = heightfieldToNormalCanvas(heights, size, 3.0);
 
   return {
-    albedo: configure(aCanvas, true),
-    normal: configure(normalCanvas, false),
-    roughness: configure(rCanvas, false),
+    albedo: configurePixelTexture(aCanvas, true, 1.5),
+    normal: configurePixelTexture(nCanvas, false, 1.5),
+    roughness: configurePixelTexture(rCanvas, false, 1.5),
   };
+}
+
+/**
+ * Generates a crisp 48x48 medieval stone-brick pixel texture for castle towers,
+ * ruin archways, sandstone watchtowers, and gothic crypts.
+ */
+export function createStoneBrickTexture(
+  style: 'forest' | 'desert' | 'graveyard'
+): THREE.CanvasTexture {
+  const size = 48;
+  const seed = style === 'desert' ? 811 : style === 'graveyard' ? 913 : 707;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+
+  const brickH = 8;
+  const brickW = 12;
+
+  for (let y = 0; y < size; y++) {
+    const row = Math.floor(y / brickH);
+    const localY = y % brickH;
+    const xOff = (row % 2) * (brickW >> 1);
+    for (let x = 0; x < size; x++) {
+      const sx = (x + xOff) % size;
+      const col = Math.floor(sx / brickW);
+      const localX = sx % brickW;
+      const idx = (y * size + x) * 4;
+      const mortar = localY === 0 || localX === 0;
+      const brickTint = hash2(col, row, 16, seed);
+      const grit = hash2(x, y, size, seed + 55);
+
+      let r = 135;
+      let g = 142;
+      let b = 136;
+      if (style === 'desert') {
+        r = 210;
+        g = 178;
+        b = 128;
+      } else if (style === 'graveyard') {
+        r = 104;
+        g = 114;
+        b = 126;
+      }
+
+      if (mortar) {
+        r = Math.round(r * 0.56);
+        g = Math.round(g * 0.56);
+        b = Math.round(b * 0.56);
+      } else {
+        const shade = 0.8 + brickTint * 0.28 + (grit - 0.5) * 0.14;
+        r = clampByte(r * shade);
+        g = clampByte(g * shade);
+        b = clampByte(b * shade);
+        // Subtle bevel highlight along top edge of each brick
+        if (localY === 1) {
+          r = clampByte(r + 18);
+          g = clampByte(g + 18);
+          b = clampByte(b + 16);
+        }
+        // Retro moss vines creeping over forest tower bricks
+        if (style === 'forest' && brickTint > 0.7 && localY > 4 && grit > 0.3) {
+          r = 76;
+          g = 134;
+          b = 62;
+        }
+      }
+
+      img.data[idx] = r;
+      img.data[idx + 1] = g;
+      img.data[idx + 2] = b;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return configurePixelTexture(canvas, true, 2);
+}
+
+/**
+ * Generates chunky pixel-art foliage texture for retro canopy blocks/spheres.
+ */
+export function createFoliagePixelTexture(baseHex: number, seed = 42): THREE.CanvasTexture {
+  const size = 24;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const base = new THREE.Color(baseHex);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const n = hash2(x, y, size, seed);
+      const shade = n > 0.76 ? 1.18 : n > 0.36 ? 0.96 : 0.72;
+      img.data[idx] = clampByte(base.r * 255 * shade);
+      img.data[idx + 1] = clampByte(base.g * 255 * shade);
+      img.data[idx + 2] = clampByte(base.b * 255 * shade);
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return configurePixelTexture(canvas, true, 2);
 }
 
 export function createGroundTexture(map: MapDef, maxAnisotropy: number): THREE.CanvasTexture {
   return createGroundPBRMaps(map, maxAnisotropy).albedo;
 }
 
-/** Smooth soft radial contact shadow decal texture for cheap AO grounding. */
+/** Stepped retro contact shadow decal texture for grounded pixel AO shadows. */
 export function createContactShadowTexture(): THREE.CanvasTexture {
-  const size = 128;
+  const size = 32;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, 'rgba(14, 18, 22, 0.54)');
-  grad.addColorStop(0.45, 'rgba(14, 18, 22, 0.28)');
-  grad.addColorStop(0.76, 'rgba(14, 18, 22, 0.08)');
-  grad.addColorStop(1, 'rgba(14, 18, 22, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
+  const c = size / 2;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x + 0.5 - c, y + 0.5 - c) / c;
+      if (d > 0.95) continue;
+      const alpha = d < 0.45 ? 0.55 : d < 0.72 ? 0.34 : 0.14;
+      ctx.fillStyle = `rgba(10, 14, 18, ${alpha})`;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
   return tex;
 }
 
 /**
- * Clean, seamless sky gradient backdrop with NO curved bowl or horizon seam.
- * The horizon band matches scene.fog.color identically so the flat distant terrain
- * dissolves naturally into the sky, with a soft sun (Forest/Desert) or pale moon (Graveyard).
+ * Stylized stepped retro sky dome with bright teal/cobalt/moonlit color bands
+ * and subtle chunky sky clouds inspired by Megabonk's Forest/Desert/Graveyard skies.
  */
 export function createSkyDome(map: MapDef): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(380, 32, 20);
+  const geo = new THREE.SphereGeometry(380, 28, 16);
   const isDesert = map.id === 'volcanic_wasteland';
   const isGraveyard = map.id === 'frozen_abyss' || map.id === 'corrupted_void';
 
   const horizon = new THREE.Color(map.fogColor);
   const mid = new THREE.Color(
-    isDesert ? 0x8cc2ea : isGraveyard ? 0x2c4261 : 0x7cbbe4
+    isDesert ? 0x6ab4e0 : isGraveyard ? 0x263f5b : 0x2d8fb2
   );
   const zenith = new THREE.Color(
-    isDesert ? 0x3b86d1 : isGraveyard ? 0x17253b : 0x3b89cc
+    isDesert ? 0x2d77bf : isGraveyard ? 0x162438 : 0x186694
+  );
+  const cloudCol = new THREE.Color(
+    isDesert ? 0xffeccf : isGraveyard ? 0x4b627d : 0x63b7c8
   );
   const sunDir = new THREE.Vector3(
-    isGraveyard ? -0.42 : 0.48,
-    isGraveyard ? 0.34 : 0.42,
-    -0.76
+    isGraveyard ? -0.45 : 0.48,
+    isGraveyard ? 0.38 : 0.45,
+    -0.75
   ).normalize();
   const sunColor = new THREE.Color(
-    isDesert ? 0xfff0c4 : isGraveyard ? 0xe6f0ff : 0xfff6d8
+    isDesert ? 0xfff1be : isGraveyard ? 0xe5f0ff : 0xfff7d4
   );
 
   const mat = new THREE.ShaderMaterial({
@@ -455,10 +452,10 @@ export function createSkyDome(map: MapDef): THREE.Mesh {
       uHorizon: { value: horizon },
       uMid: { value: mid },
       uZenith: { value: zenith },
+      uCloudColor: { value: cloudCol },
       uSunDir: { value: sunDir },
       uSunColor: { value: sunColor },
-      uSunSize: { value: isGraveyard ? 0.9965 : 0.995 },
-      uGlowStrength: { value: isGraveyard ? 0.2 : 0.32 },
+      uSunSize: { value: isGraveyard ? 0.996 : 0.9945 },
     },
     vertexShader: `
       varying vec3 vWorldDir;
@@ -471,18 +468,39 @@ export function createSkyDome(map: MapDef): THREE.Mesh {
       uniform vec3 uHorizon;
       uniform vec3 uMid;
       uniform vec3 uZenith;
+      uniform vec3 uCloudColor;
       uniform vec3 uSunDir;
       uniform vec3 uSunColor;
       uniform float uSunSize;
-      uniform float uGlowStrength;
       varying vec3 vWorldDir;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
       void main() {
-        float h = clamp(vWorldDir.y, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.34, h));
-        col = mix(col, uZenith, smoothstep(0.28, 0.92, h));
-        float sunAmt = max(dot(normalize(vWorldDir), uSunDir), 0.0);
-        col += uSunColor * pow(sunAmt, 14.0) * uGlowStrength;
-        col += uSunColor * smoothstep(uSunSize, uSunSize + 0.0022, sunAmt) * 0.88;
+        vec3 d = normalize(vWorldDir);
+        float h = clamp(d.y, 0.0, 1.0);
+        // Quantized retro sky bands for crisp PS1/Megabonk gradient look
+        float hb = floor(h * 14.0) / 14.0;
+        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.36, hb));
+        col = mix(col, uZenith, smoothstep(0.32, 0.92, hb));
+
+        // Chunky floating pixel clouds
+        if (d.y > 0.08) {
+          vec2 cuv = floor((d.xz / (d.y + 0.35)) * 10.0);
+          float cn = hash21(cuv);
+          float cn2 = hash21(cuv + vec2(1.0, 0.0));
+          float cloudMask = step(0.84, cn * 0.65 + cn2 * 0.35) * smoothstep(0.08, 0.24, d.y);
+          col = mix(col, uCloudColor, cloudMask * 0.42);
+        }
+
+        // Crisp disk sun / moon
+        float sunAmt = max(dot(d, uSunDir), 0.0);
+        col += uSunColor * smoothstep(uSunSize - 0.015, uSunSize, sunAmt) * 0.24;
+        col += uSunColor * step(uSunSize, sunAmt) * 0.9;
         gl_FragColor = vec4(col, 1.0);
       }
     `,

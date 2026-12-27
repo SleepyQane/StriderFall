@@ -2,15 +2,15 @@ import * as THREE from 'three';
 import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { PlayerRig } from './models';
-import { applyFresnelRim, tuneActorMaterialRoughness } from './graphics';
+import { applyFresnelRim, applyPixelFiltering, tuneActorMaterialRoughness } from './graphics';
 
 // KayKit Adventurers (CC0). gear lists the only optional meshes each hero shows.
 const HEROES: Record<string, { file: string; gear: string[]; tint: number; attack: string }> = {
   wanderer: { file: 'Rogue_Hooded', gear: ['Rogue_Cape', '2H_Crossbow'], tint: 0xd8b89a, attack: '2H_Ranged_Shoot' },
-  berserker: { file: 'Barbarian', gear: ['Barbarian_Cape', 'Barbarian_Hat', '2H_Axe'], tint: 0xffffff, attack: '2H_Melee_Attack_Slice' },
+  berserker: { file: 'Barbarian', gear: ['Barbarian_Cape', 'Barbarian_Hat', '2H_Axe'], tint: 0xffffff, attack: '2H_Melee_Attack_Chop' },
   arcanist: { file: 'Mage', gear: ['Mage_Cape', 'Mage_Hat', '2H_Staff'], tint: 0xd9b8ff, attack: 'Spellcast_Shoot' },
   engineer: { file: 'Rogue', gear: ['1H_Crossbow'], tint: 0x9fe8dc, attack: '1H_Ranged_Shoot' },
-  frostwarden: { file: 'Knight', gear: ['Knight_Cape', '2H_Sword'], tint: 0xbfe3ff, attack: '2H_Melee_Attack_Chop' },
+  frostwarden: { file: 'Knight', gear: ['Knight_Cape', '2H_Sword'], tint: 0xbfe3ff, attack: '2H_Melee_Attack_Spin' },
   pyromancer: { file: 'Mage', gear: ['Mage_Cape', '1H_Wand'], tint: 0xff9a9a, attack: 'Spellcast_Shoot' },
 };
 const BODY = /_(Arm(Left|Right)|Body|Head(_Hooded)?|Leg(Left|Right))$/;
@@ -32,9 +32,16 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
   const cfg = HEROES[heroId];
   if (!cfg) return;
   load(cfg.file).then((gltf) => {
+    if (!rig.group.parent || !rig.body.parent) return;
     const model = clone(gltf.scene);
     const meshes: THREE.Mesh[] = [];
     model.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    const driver = meshes.find((m) => BODY.test(m.name) && m.name.endsWith('_Body'));
+    const idleClip = THREE.AnimationClip.findByName(gltf.animations, 'Idle') ?? gltf.animations[0];
+    const runClip = THREE.AnimationClip.findByName(gltf.animations, 'Running_A') ?? idleClip;
+    const attackClip = THREE.AnimationClip.findByName(gltf.animations, cfg.attack) ?? idleClip;
+    if (!driver || !idleClip || !runClip || !attackClip) return;
+
     for (const mesh of meshes) {
       mesh.visible = BODY.test(mesh.name) || cfg.gear.includes(mesh.name);
       mesh.castShadow = true;
@@ -42,7 +49,8 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
       const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
       mat.color.setHex(cfg.tint);
       tuneActorMaterialRoughness(mat, mesh.name);
-      applyFresnelRim(mat, cfg.tint, 0.42, 3.0);
+      applyPixelFiltering(mat);
+      applyFresnelRim(mat, cfg.tint, 0.36, 2.8);
       mesh.material = mat;
       rig.flashMaterials.push(mat);
     }
@@ -51,15 +59,13 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
     rig.body.add(model);
 
     const mixer = new THREE.AnimationMixer(model);
-    const action = (name: string) => mixer.clipAction(THREE.AnimationClip.findByName(gltf.animations, name)!);
-    const idle = action('Idle');
-    const run = action('Running_A');
-    const attack = action(cfg.attack).setLoop(THREE.LoopOnce, 1);
+    const idle = mixer.clipAction(idleClip);
+    const run = mixer.clipAction(runClip);
+    const attack = mixer.clipAction(attackClip).setLoop(THREE.LoopOnce, 1);
     let current = idle.play();
     let last = performance.now();
     let swinging = false;
     const prev = rig.group.position.clone();
-    const driver = meshes.find((m) => BODY.test(m.name) && m.name.endsWith('_Body'))!;
     // Self-animates from the render hook, so the game loop needs no changes.
     driver.onBeforeRender = () => {
       const now = performance.now();

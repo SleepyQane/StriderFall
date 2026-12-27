@@ -17,7 +17,7 @@ export function createDefaultSave(): SaveData {
     achievements: [],
     discoveredEnemies: [],
     discoveredBosses: [],
-    discoveredWeapons: ['void_scythe', 'thunder_hammer', 'arcane_orb', 'spirit_turret'],
+    discoveredWeapons: ['sun_lance', 'thunder_hammer', 'arcane_orb', 'spirit_turret'],
     discoveredEvolutions: [],
     selectedCharacter: 'wanderer',
     selectedMap: 'forgotten_forest',
@@ -50,7 +50,7 @@ export function createDefaultSave(): SaveData {
       chestsOpened: 0,
       shrinesUsed: 0,
       weaponKills: {},
-      favoriteWeapon: 'Void Scythe',
+      favoriteWeapon: 'Solar Spear',
     },
   };
 }

@@ -10,7 +10,14 @@ import {
   MapDef,
   MapId,
 } from './types';
-import { createContactShadowTexture, createGroundPBRMaps, createRockPBRMaps, createSkyDome } from './textures';
+import {
+  createContactShadowTexture,
+  createFoliagePixelTexture,
+  createGroundPBRMaps,
+  createRockPBRMaps,
+  createSkyDome,
+  createStoneBrickTexture,
+} from './textures';
 
 export interface WorldObstacle {
   x: number;
@@ -172,10 +179,10 @@ export function buildStylizedWorld(
   const tmpCol = new THREE.Color();
 
   if (isForest) {
-    cMain.setHex(0x649c48); // lush stylized meadow green
-    cAlt.setHex(0x4d8038);  // richer mossy turf
-    cPath.setHex(0xb89668); // warm packed dirt trail
-    cHigh.setHex(0x78ad52); // sunlit hilltop grass
+    cMain.setHex(0x4c7c36); // rich olive-emerald retro forest grass
+    cAlt.setHex(0x3b632b);  // deep mossy patches
+    cPath.setHex(0x8f744c); // warm dirt trail
+    cHigh.setHex(0x629442); // sunlit hilltop grass
   } else if (isDesert) {
     cMain.setHex(0xe5c58a); // sunlit golden sand
     cAlt.setHex(0xcda163);  // deeper warm dune sand
@@ -240,12 +247,12 @@ export function buildStylizedWorld(
 
   const groundMat = new THREE.MeshStandardMaterial({
     map: groundMaps.albedo,
-    normalScale: new THREE.Vector2(isDesert ? 0.9 : 1.05, isDesert ? 0.9 : 1.05),
+    normalScale: new THREE.Vector2(isDesert ? 0.85 : 0.95, isDesert ? 0.85 : 0.95),
     roughnessMap: groundMaps.roughness,
     roughness: 1.0,
     metalness: 0.02,
     vertexColors: true,
-    flatShading: false,
+    flatShading: true,
   });
   registerNormal(groundMat, groundMaps.normal);
   const ground = new THREE.Mesh(groundGeo, groundMat);
@@ -352,9 +359,200 @@ export function buildStylizedWorld(
     return centers;
   };
 
+  // Shared retro pixel-brick landmark builders (castle towers, ruin arches, torches, Moai head, crypt beacons)
+  const stoneBrickTex = createStoneBrickTexture(biomeStyle);
+  const stoneBrickMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: stoneBrickTex,
+    roughness: 0.92,
+    metalness: 0.04,
+    flatShading: true,
+  });
+  const darkRecessMat = new THREE.MeshStandardMaterial({
+    color: 0x16191e,
+    roughness: 0.95,
+    metalness: 0.05,
+    flatShading: true,
+  });
+  const trimStoneMat = new THREE.MeshStandardMaterial({
+    color: isDesert ? 0xb58652 : isGraveyard ? 0x3b4450 : 0x5c665c,
+    roughness: 0.9,
+    metalness: 0.06,
+    flatShading: true,
+  });
+  const woodPostMat = new THREE.MeshStandardMaterial({
+    color: isGraveyard ? 0x47413c : 0x6b4728,
+    roughness: 0.95,
+    metalness: 0.0,
+    flatShading: true,
+  });
+  const ironCollarMat = new THREE.MeshStandardMaterial({
+    color: 0x2b3036,
+    roughness: 0.5,
+    metalness: 0.65,
+    flatShading: true,
+  });
+
+  const addTower = (
+    x: number,
+    z: number,
+    radius: number,
+    height: number,
+    roofStyle: 'crenellated' | 'obelisk' | 'spire',
+    rot = 0
+  ) => {
+    const gy = getTerrainHeightAt(x, z, mapId);
+    const g = new THREE.Group();
+    // Stepped stone plinth
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 1.12, radius * 1.24, 1.8, 8),
+      trimStoneMat
+    );
+    plinth.position.y = 0.6;
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    g.add(plinth);
+    // Main pixel-brick shaft
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.94, radius * 1.06, height, 8),
+      stoneBrickMat
+    );
+    shaft.position.y = height * 0.5 + 0.8;
+    shaft.castShadow = true;
+    shaft.receiveShadow = true;
+    g.add(shaft);
+    // Dark arched doorway
+    const door = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.65, 2.8, 0.6), darkRecessMat);
+    door.position.set(0, 1.5, radius * 0.92);
+    g.add(door);
+    // Narrow slit windows near top
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.6, 0.45), darkRecessMat);
+      win.position.set(Math.sin(a) * radius * 0.92, height * 0.72, Math.cos(a) * radius * 0.92);
+      win.rotation.y = a;
+      g.add(win);
+    }
+
+    if (roofStyle === 'crenellated') {
+      const rimY = height + 1.0;
+      const deck = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 1.12, radius * 1.02, 1.1, 8),
+        trimStoneMat
+      );
+      deck.position.y = rimY;
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      g.add(deck);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const merlon = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.25, 1.05), stoneBrickMat);
+        merlon.position.set(Math.sin(a) * radius * 0.95, rimY + 0.95, Math.cos(a) * radius * 0.95);
+        merlon.rotation.y = a;
+        merlon.castShadow = true;
+        g.add(merlon);
+      }
+    } else if (roofStyle === 'obelisk') {
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 1.14, radius * 1.06, 0.9, 4),
+        trimStoneMat
+      );
+      cap.position.y = height + 1.1;
+      cap.rotation.y = Math.PI * 0.25;
+      g.add(cap);
+      const peak = new THREE.Mesh(
+        new THREE.ConeGeometry(radius * 0.95, 3.8, 4),
+        new THREE.MeshStandardMaterial({ color: 0xe6b85c, roughness: 0.45, metalness: 0.45, flatShading: true })
+      );
+      peak.position.y = height + 3.4;
+      peak.rotation.y = Math.PI * 0.25;
+      peak.castShadow = true;
+      g.add(peak);
+    } else {
+      // Gothic pointed slate spire + glowing lantern window
+      const spire = new THREE.Mesh(
+        new THREE.ConeGeometry(radius * 1.22, height * 0.58, 6),
+        trimStoneMat
+      );
+      spire.position.y = height + height * 0.28 + 0.6;
+      spire.castShadow = true;
+      g.add(spire);
+      const beacon = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 1.7, 1.1),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+      );
+      beacon.position.y = height - 0.5;
+      g.add(beacon);
+    }
+
+    g.position.set(x, gy - 0.35, z);
+    g.rotation.y = rot;
+    worldGroup.add(g);
+    addAO(x, z, radius * 1.55);
+    obstacles.push({ x, z, r: radius * 1.12, camR: radius * 1.55 });
+  };
+
+  const addRuinArch = (x: number, z: number, rot = 0) => {
+    const gy = getTerrainHeightAt(x, z, mapId);
+    const g = new THREE.Group();
+    const pillarGeo = new THREE.BoxGeometry(1.45, 5.2, 1.45);
+    const pL = new THREE.Mesh(pillarGeo, stoneBrickMat);
+    pL.position.set(-2.5, 2.5, 0);
+    pL.castShadow = true;
+    pL.receiveShadow = true;
+    g.add(pL);
+    const pR = new THREE.Mesh(pillarGeo, stoneBrickMat);
+    pR.position.set(2.5, 2.3, 0);
+    pR.scale.y = 0.92;
+    pR.castShadow = true;
+    pR.receiveShadow = true;
+    g.add(pR);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.15, 1.65), stoneBrickMat);
+    lintel.position.set(-0.2, 5.1, 0);
+    lintel.rotation.z = -0.05;
+    lintel.castShadow = true;
+    g.add(lintel);
+    const rubble = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.85, 1.2), trimStoneMat);
+    rubble.position.set(3.9, 0.4, 0.9);
+    rubble.rotation.y = 0.45;
+    g.add(rubble);
+
+    g.position.set(x, gy - 0.2, z);
+    g.rotation.y = rot;
+    worldGroup.add(g);
+    const ca = Math.cos(rot);
+    const sa = Math.sin(rot);
+    obstacles.push({ x: x - ca * 2.5, z: z + sa * 2.5, r: 0.95, camR: 1.45 });
+    obstacles.push({ x: x + ca * 2.5, z: z - sa * 2.5, r: 0.95, camR: 1.45 });
+    addAO(x - ca * 2.5, z + sa * 2.5, 1.35);
+    addAO(x + ca * 2.5, z - sa * 2.5, 1.35);
+  };
+
+  // Voxel flame torches (pure emissive MeshBasicMaterial so bloom picks them up cheaply with 0 PointLights)
+  const torchPostGeo = new THREE.BoxGeometry(0.24, 1.85, 0.24);
+  torchPostGeo.translate(0, 0.92, 0);
+  const torchBracketGeo = new THREE.BoxGeometry(0.42, 0.26, 0.42);
+  torchBracketGeo.translate(0, 1.82, 0);
+  const flameOuterGeo = new THREE.BoxGeometry(0.36, 0.56, 0.36);
+  flameOuterGeo.translate(0, 2.15, 0);
+  const flameCoreGeo = new THREE.BoxGeometry(0.2, 0.34, 0.2);
+  flameCoreGeo.translate(0, 2.12, 0);
+  const torchPostMats: THREE.Matrix4[] = [];
+  const torchBracketMats: THREE.Matrix4[] = [];
+  const torchFlameMats: THREE.Matrix4[] = [];
+  const addTorch = (x: number, z: number) => {
+    const gy = getTerrainHeightAt(x, z, mapId) - 0.08;
+    const rot = rand() * Math.PI * 2;
+    pushMat(torchPostMats, x, gy, z, 0, rot, 0, 1, 1, 1);
+    pushMat(torchBracketMats, x, gy, z, 0, rot, 0, 1, 1, 1);
+    pushMat(torchFlameMats, x, gy, z, 0, rot + 0.4, 0, 1, 1, 1);
+    addAO(x, z, 0.65);
+  };
+
   // =========================================================================
   // FOREST: Whispering Woods
-  // Grass, dirt paths, pine & round trees, bushes, boulders, fallen logs
+  // Grass, dirt paths, pine & round trees, bushes, boulders, fallen logs,
+  // castle towers, ruin arches, Moai stone guardian head, dead brambles, torches
   // =========================================================================
   if (isForest) {
     const trunkGeo = new THREE.CylinderGeometry(0.28, 0.5, 2.8, 6);
@@ -386,8 +584,9 @@ export function buildStylizedWorld(
     const mossCapGeo = new THREE.BoxGeometry(1.3, 0.16, 0.46);
     mossCapGeo.translate(0, 0.55, 0);
 
+    const foliageTex = createFoliagePixelTexture(0xeef6dc, 42);
     const barkMat = new THREE.MeshStandardMaterial({ color: 0x6c4c34, roughness: 0.95, metalness: 0.0, flatShading: true });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0, flatShading: true });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: foliageTex, roughness: 0.92, metalness: 0.0, flatShading: true });
     const rockMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: rockMaps.albedo,
@@ -551,6 +750,93 @@ export function buildStylizedWorld(
     finalizeInstanced(worldGroup, createInstanced(rockGeo, rockMat, rockMats.length, true, true), rockMats, rockCols);
     finalizeInstanced(worldGroup, createInstanced(logGeo, logMat, logMats.length, true, true), logMats);
     finalizeInstanced(worldGroup, createInstanced(mossCapGeo, mossMat, mossMats.length, false, true), mossMats);
+
+    // Signature Megabonk-inspired Forest Landmarks: mossy castle towers, ruin arches, Moai head, dead brambles & torches
+    addTower(-22, -36, 4.6, 17, 'crenellated', 0.3);
+    addTower(42, -32, 4.0, 14, 'crenellated', -0.5);
+    addRuinArch(14, -22, 0.42);
+    addRuinArch(-36, 18, -0.75);
+
+    // Blocky carved Moai stone guardian head monolith near the central clearing (visible from menu!)
+    const moaiX = -11;
+    const moaiZ = -19;
+    const moaiGroup = new THREE.Group();
+    const moaiBase = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, 2.8), trimStoneMat);
+    moaiBase.position.y = 0.6;
+    moaiGroup.add(moaiBase);
+    const moaiHead = new THREE.Mesh(new THREE.BoxGeometry(2.5, 4.2, 2.1), stoneBrickMat);
+    moaiHead.position.y = 3.1;
+    moaiHead.castShadow = true;
+    moaiHead.receiveShadow = true;
+    moaiGroup.add(moaiHead);
+    const moaiBrow = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.55, 0.65), trimStoneMat);
+    moaiBrow.position.set(0, 4.25, 0.95);
+    moaiGroup.add(moaiBrow);
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.35), darkRecessMat);
+    eyeL.position.set(-0.62, 3.75, 1.0);
+    const eyeR = eyeL.clone();
+    eyeR.position.x = 0.62;
+    moaiGroup.add(eyeL, eyeR);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.45, 0.8), trimStoneMat);
+    nose.position.set(0, 3.15, 1.15);
+    moaiGroup.add(nose);
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.25, 0.35), darkRecessMat);
+    mouth.position.set(0, 2.1, 1.0);
+    moaiGroup.add(mouth);
+    moaiGroup.position.set(moaiX, getTerrainHeightAt(moaiX, moaiZ, mapId) - 0.15, moaiZ);
+    moaiGroup.rotation.y = 0.35;
+    worldGroup.add(moaiGroup);
+    addAO(moaiX, moaiZ, 2.5);
+    obstacles.push({ x: moaiX, z: moaiZ, r: 1.9, camR: 2.6 });
+
+    // Dead-twig bramble thickets echoing the Forest clearing mood
+    const brambleStemGeo = new THREE.CylinderGeometry(0.08, 0.18, 2.2, 5);
+    brambleStemGeo.translate(0, 1.0, 0);
+    const brambleMats: THREE.Matrix4[] = [];
+    const brambleAnchors: Array<[number, number]> = [
+      [-18, 12],
+      [22, -8],
+      [-26, -10],
+      [16, 26],
+      [32, 16],
+    ];
+    for (const [bx, bz] of brambleAnchors) {
+      for (let k = 0; k < 7; k++) {
+        const ox = bx + (rand() - 0.5) * 4.5;
+        const oz = bz + (rand() - 0.5) * 4.5;
+        const gy = getTerrainHeightAt(ox, oz, mapId) - 0.12;
+        const sc = 0.7 + rand() * 0.7;
+        pushMat(
+          brambleMats,
+          ox,
+          gy,
+          oz,
+          (rand() - 0.5) * 0.55,
+          rand() * Math.PI * 2,
+          (rand() - 0.5) * 0.55,
+          sc,
+          sc * (0.85 + rand() * 0.5),
+          sc
+        );
+      }
+      addAO(bx, bz, 2.4);
+    }
+    finalizeInstanced(worldGroup, createInstanced(brambleStemGeo, woodPostMat, brambleMats.length, true, true), brambleMats);
+
+    // Warm trail & landmark torches
+    const forestTorches: Array<[number, number]> = [
+      [-7, -14],
+      [7, -14],
+      [10, -20],
+      [18, -20],
+      [-16, -30],
+      [36, -27],
+      [-12, 10],
+      [14, 10],
+      [-28, 15],
+      [28, -2],
+    ];
+    for (const [tx, tz] of forestTorches) addTorch(tx, tz);
 
     // Light swaying grass tufts & subtle meadow wildflowers (low and natural, distinct from pickups)
     const tuftCount = 240;
@@ -794,6 +1080,23 @@ export function buildStylizedWorld(
     finalizeInstanced(worldGroup, createInstanced(ruinColGeo, ruinMat, ruinColMats.length), ruinColMats);
     finalizeInstanced(worldGroup, createInstanced(ruinBlockGeo, ruinMat, ruinBlockMats.length), ruinBlockMats);
     finalizeInstanced(worldGroup, createInstanced(rockGeo, mesaMat, rockMats.length), rockMats, rockCols);
+
+    // Signature Desert landmarks: sandstone watchtowers/obelisks, ruin arches & blazing braziers
+    addTower(-24, -34, 4.2, 16, 'obelisk', 0.25);
+    addTower(40, -30, 3.8, 13, 'obelisk', -0.4);
+    addRuinArch(12, -21, 0.35);
+    addRuinArch(-32, 22, -0.6);
+    const desertTorches: Array<[number, number]> = [
+      [-8, -14],
+      [8, -14],
+      [9, -19],
+      [15, -19],
+      [-18, -29],
+      [34, -26],
+      [-14, 14],
+      [16, 12],
+    ];
+    for (const [tx, tz] of desertTorches) addTorch(tx, tz);
   }
 
   // =========================================================================
@@ -1002,6 +1305,55 @@ export function buildStylizedWorld(
     finalizeInstanced(worldGroup, createInstanced(treeBranchGeo, barkMat, branchMats.length), branchMats);
     swapTrees(worldGroup, worldGroup.children.slice(graveStart), trunkMats, ['tree_dead_large', 'tree_dead_medium', 'tree_dead_small']);
 
+    // Signature Graveyard landmarks: gothic stone belltower spire, ruin arches, spectral lanterns & 4 crimson crypt beacons
+    addTower(-20, -38, 4.8, 20, 'spire', 0.2);
+    addRuinArch(14, -20, 0.38);
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const beaconSpots: Array<[number, number]> = [
+      [54, -46],
+      [-54, -42],
+      [52, 48],
+      [-52, 46],
+    ];
+    for (const [bx, bz] of beaconSpots) {
+      const gy = getTerrainHeightAt(bx, bz, mapId);
+      const bg = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.5, 2.8), trimStoneMat);
+      base.position.y = 0.7;
+      bg.add(base);
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(1.5, 6.2, 1.5), stoneBrickMat);
+      shaft.position.y = 4.1;
+      shaft.castShadow = true;
+      bg.add(shaft);
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), beaconMat);
+      crystal.position.y = 8.4;
+      bg.add(crystal);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.55, 24, 6, 1, true), beamMat);
+      beam.position.y = 20;
+      bg.add(beam);
+      bg.position.set(bx, gy - 0.15, bz);
+      worldGroup.add(bg);
+      addAO(bx, bz, 2.2);
+      obstacles.push({ x: bx, z: bz, r: 1.5, camR: 2.1 });
+    }
+    const graveTorches: Array<[number, number]> = [
+      [-8, -14],
+      [8, -14],
+      [11, -18],
+      [17, -18],
+      [-14, -31],
+      [-14, 14],
+      [14, 12],
+    ];
+    for (const [tx, tz] of graveTorches) addTorch(tx, tz);
+
     // Sparse muted dead grass tufts around soil
     const tuftCount = 110;
     const tuftGeo = new THREE.ConeGeometry(0.16, 0.48, 4);
@@ -1035,6 +1387,18 @@ export function buildStylizedWorld(
     if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
     grassInst.computeBoundingSphere();
     worldGroup.add(grassInst);
+  }
+
+  // Instanced retro voxel flames & wooden torch posts (0 extra PointLights)
+  if (torchPostMats.length > 0) {
+    const flameOuterColor = isGraveyard ? 0x38bdf8 : 0xff7b1c;
+    const flameCoreColor = isGraveyard ? 0xe0f2fe : 0xffe46b;
+    const flameOuterMat = new THREE.MeshBasicMaterial({ color: flameOuterColor });
+    const flameCoreMat = new THREE.MeshBasicMaterial({ color: flameCoreColor });
+    finalizeInstanced(worldGroup, createInstanced(torchPostGeo, woodPostMat, torchPostMats.length, true, true), torchPostMats);
+    finalizeInstanced(worldGroup, createInstanced(torchBracketGeo, ironCollarMat, torchBracketMats.length, false, false), torchBracketMats);
+    finalizeInstanced(worldGroup, createInstanced(flameOuterGeo, flameOuterMat, torchFlameMats.length, false, false), torchFlameMats);
+    finalizeInstanced(worldGroup, createInstanced(flameCoreGeo, flameCoreMat, torchFlameMats.length, false, false), torchFlameMats);
   }
 
   // 3. Instanced soft contact shadow AO decals under all static props (1 draw call!)

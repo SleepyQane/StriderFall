@@ -55,11 +55,11 @@ export function MobileControls({ onMove, onDash, dashReadyRatio }: MobileControl
           setKnob({ x: 0, y: 0 });
           onMove(0, 0);
         }}
-        className="pointer-events-auto relative flex h-28 w-28 touch-none items-center justify-center rounded-full border border-white/25 bg-[#0d1418]/60"
+        className="pointer-events-auto relative flex h-28 w-28 touch-none items-center justify-center rounded-full border-[3px] border-[#0b0e12] bg-[#1f242a]/78 shadow-[0_0_0_2px_#5e6873]"
       >
         <div
           style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
-          className="h-12 w-12 rounded-full border border-white/50 bg-white/30"
+          className="h-12 w-12 rounded-full border-[3px] border-[#0b0e12] bg-[#7e8996]/90"
         />
       </div>
 
@@ -70,10 +70,10 @@ export function MobileControls({ onMove, onDash, dashReadyRatio }: MobileControl
           onDash();
         }}
         aria-label="Jump"
-        className={`pointer-events-auto flex h-20 w-20 touch-none flex-col items-center justify-center gap-0.5 rounded-full border text-xs font-bold transition ${
+        className={`pointer-events-auto flex h-20 w-20 touch-none flex-col items-center justify-center gap-0.5 rounded-full font-display text-[11px] font-bold uppercase transition ${
           dashReadyRatio >= 0.99
-            ? 'border-[#d8b468] bg-[#241c10]/85 text-[#f0d394] active:scale-95'
-            : 'border-white/20 bg-[#0d1418]/70 text-white/50'
+            ? 'px-btn-gold active:scale-95'
+            : 'px-btn opacity-65'
         }`}
       >
         <ArrowUp className="h-6 w-6" />

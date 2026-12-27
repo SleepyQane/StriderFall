@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Cinzel", Georgia, serif;
-  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-display: "Silkscreen", "Pixelify Sans", monospace;
+  --font-sans: "Pixelify Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
@@ -16,15 +16,21 @@
     padding: 0;
     overflow: hidden;
     font-family: var(--font-sans);
-    background: #070609;
-    color: #ebe7df;
+    background: #0f1419;
+    color: #f4f2ec;
     touch-action: manipulation;
   }
 }
 
-/* Subtle cinematic chiaroscuro vignette framing the live 3D arena (compositor-only, zero blur!) */
+.pixelated {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Subtle edge frame vignette keeping the bright retro 3D scene open and crisp */
 .cinema-vignette {
-  background: radial-gradient(ellipse at 50% 46%, transparent 38%, rgba(5, 4, 8, 0.42) 76%, rgba(4, 3, 7, 0.82) 100%);
+  background: radial-gradient(ellipse at 50% 48%, transparent 52%, rgba(8, 12, 16, 0.28) 86%, rgba(6, 9, 12, 0.56) 100%);
 }
 
 .font-display {
@@ -36,50 +42,189 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Crisp retro 4-way black pixel outline for HUD numbers, titles, and boss names */
+.px-text-stroke {
+  text-shadow:
+    -2px -2px 0 #090b0e,
+     2px -2px 0 #090b0e,
+    -2px  2px 0 #090b0e,
+     2px  2px 0 #090b0e,
+     0px  3px 0 #090b0e;
+}
+
+.px-text-stroke-sm {
+  text-shadow:
+    -1px -1px 0 #090b0e,
+     1px -1px 0 #090b0e,
+    -1px  1px 0 #090b0e,
+     1px  1px 0 #090b0e,
+     0px  2px 0 #090b0e;
+}
+
+.px-title-stroke {
+  text-shadow:
+    -4px -4px 0 #090b0e,
+     4px -4px 0 #090b0e,
+    -4px  4px 0 #090b0e,
+     4px  4px 0 #090b0e,
+     0px -4px 0 #090b0e,
+     0px  4px 0 #090b0e,
+    -4px  0px 0 #090b0e,
+     4px  0px 0 #090b0e,
+     0px  7px 0 #090b0e;
+}
+
+/* Beveled dark stone retro panel (hard edges, crisp inner rim, solid offset shadow) */
+.px-panel {
+  background: #1f242a;
+  border: 3px solid #0b0e12;
+  box-shadow:
+    inset 0 0 0 2px #58616c,
+    inset 0 2px 0 2px #7e8996,
+    0 4px 0 rgba(0, 0, 0, 0.55);
+}
+
+.px-panel-soft {
+  background: rgba(24, 29, 35, 0.94);
+  border: 2px solid #0b0e12;
+  box-shadow:
+    inset 0 0 0 1px #525b66,
+    0 3px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* Tactile beveled stone button */
+.px-btn {
+  background: #363c44;
+  border: 3px solid #0b0e12;
+  box-shadow:
+    inset 0 2px 0 #5b6470,
+    inset 0 -3px 0 #23282e,
+    0 4px 0 rgba(0, 0, 0, 0.55);
+  color: #f4f2ec;
+  transition: transform 90ms ease, filter 90ms ease, background-color 90ms ease;
+}
+.px-btn:hover:not(:disabled) {
+  background: #444c56;
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.px-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 0 #23282e,
+    0 1px 0 rgba(0, 0, 0, 0.55);
+}
+
+/* Signature retro beveled blue CONFIRM / PLAY button */
+.px-btn-blue {
+  background: #2f7db8;
+  border: 3px solid #0b0e12;
+  box-shadow:
+    inset 0 3px 0 #66b4ec,
+    inset 0 -4px 0 #1c4e78,
+    0 5px 0 rgba(0, 0, 0, 0.62);
+  color: #ffffff;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+.px-btn-blue:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+.px-btn-blue:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 0 #1c4e78,
+    0 2px 0 rgba(0, 0, 0, 0.62);
+}
+
+/* Beveled gold accent button */
+.px-btn-gold {
+  background: #d89f2c;
+  border: 3px solid #0b0e12;
+  box-shadow:
+    inset 0 3px 0 #f7cf6c,
+    inset 0 -4px 0 #946514,
+    0 5px 0 rgba(0, 0, 0, 0.62);
+  color: #151006;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+.px-btn-gold:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.px-btn-gold:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+/* Sharp pixel corner reticle brackets matching retro menu focus */
+.px-corners {
+  position: relative;
+}
+.px-corners::before,
+.px-corners::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  pointer-events: none;
+}
+.px-corners::before {
+  background:
+    linear-gradient(#f4f2ec, #f4f2ec) top left / 12px 3px no-repeat,
+    linear-gradient(#f4f2ec, #f4f2ec) top left / 3px 12px no-repeat,
+    linear-gradient(#f4f2ec, #f4f2ec) top right / 12px 3px no-repeat,
+    linear-gradient(#f4f2ec, #f4f2ec) top right / 3px 12px no-repeat,
+    linear-gradient(#f4f2ec, #f4f2ec) bottom left / 12px 3px no-repeat,
+    linear-gradient(#f4f2ec, #f4f2ec) bottom left / 3px 12px no-repeat,
+    linear-gradient(#f4f2ec, #f4f2ec) bottom right / 12px 3px no-repeat,
+    linear-gradient(#f4f2ec, #f4f2ec) bottom right / 3px 12px no-repeat;
+  filter: drop-shadow(0 2px 0 #090b0e);
+}
+
 /* Crisp custom scrollbars inside modal panels */
 .panel-scroll::-webkit-scrollbar {
-  width: 6px;
+  width: 8px;
 }
 .panel-scroll::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.04);
+  background: #14181d;
+  border-left: 2px solid #0b0e12;
 }
 .panel-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.18);
-  border-radius: 3px;
+  background: #55606c;
+  border: 2px solid #0b0e12;
 }
 
 @keyframes float-dmg {
   0% {
     opacity: 0;
-    transform: translate(-50%, -20%) scale(0.75);
+    transform: translate(-50%, -20%) scale(0.8);
   }
   15% {
     opacity: 1;
-    transform: translate(-50%, -60%) scale(1.1);
+    transform: translate(-50%, -60%) scale(1.15);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -180%) scale(0.9);
+    transform: translate(-50%, -185%) scale(0.95);
   }
 }
 
 .animate-dmg {
-  animation: float-dmg 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: float-dmg 0.65s steps(14) forwards;
 }
 
 @keyframes card-in {
   0% {
     opacity: 0;
-    transform: translateY(14px) scale(0.97);
+    transform: translateY(12px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 .animate-card-in {
-  animation: card-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: card-in 0.18s ease-out forwards;
 }
 
 @keyframes banner-in {
@@ -87,11 +232,11 @@
     opacity: 0;
     transform: translate(-50%, -12px) scale(0.96);
   }
-  18% {
+  16% {
     opacity: 1;
     transform: translate(-50%, 0) scale(1);
   }
-  80% {
+  82% {
     opacity: 1;
     transform: translate(-50%, 0) scale(1);
   }
@@ -134,7 +279,7 @@
 }
 
 .animate-card-select {
-  animation: card-select-pop 0.19s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: card-select-pop 0.19s ease-out forwards;
 }
 
 @keyframes legendary-sheen {
@@ -150,10 +295,9 @@
   animation: legendary-sheen 2.8s ease-in-out infinite;
 }
 
-/* High-contrast keyboard focus and motion preferences for desktop + mobile accessibility. */
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid #fbbf24;
-  outline-offset: 3px;
+  outline: 3px solid #f7cf6c;
+  outline-offset: 2px;
 }
 
 @keyframes streak-pop {

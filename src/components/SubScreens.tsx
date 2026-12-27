@@ -67,13 +67,15 @@ export function PanelShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/76 p-4">
-      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#d8b468]/22 bg-[#09080c]/96 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
-          <h2 className="font-display text-2xl font-bold tracking-wide text-[#ebe7df]">{title}</h2>
-          <div className="flex items-center gap-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
+      <div className="px-panel flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden">
+        <div className="flex items-center justify-between border-b-[3px] border-[#0b0e12] bg-[#161a1f] px-5 py-3.5">
+          <h2 className="font-display px-text-stroke-sm text-lg font-bold uppercase tracking-wide text-white sm:text-xl">
+            {title}
+          </h2>
+          <div className="flex items-center gap-3">
             {coins !== undefined && (
-              <div className="font-mono-num flex items-center gap-1.5 text-sm font-bold text-[#d8b468]">
+              <div className="px-panel-soft font-mono-num flex items-center gap-1.5 px-3 py-1 text-sm font-bold text-[#fde047]">
                 <Coins className="h-4 w-4" />
                 <span>{coins}</span>
               </div>
@@ -81,13 +83,13 @@ export function PanelShell({
             <button
               onClick={onClose}
               aria-label="Close panel"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/12 bg-white/5 text-white/80 transition hover:bg-white/12 hover:text-white"
+              className="flex h-9 w-9 items-center justify-center border-[3px] border-[#0b0e12] bg-[#b91c1c] text-white shadow-[inset_0_2px_0_#f87171,0_2px_0_#0b0e12] transition hover:brightness-110 active:translate-y-0.5"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4 stroke-[3]" />
             </button>
           </div>
         </div>
-        <div className="panel-scroll overflow-y-auto p-6">{children}</div>
+        <div className="panel-scroll overflow-y-auto p-5">{children}</div>
       </div>
     </div>
   );
@@ -827,36 +829,38 @@ export function PauseModal({
   onSettings: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/76 p-4">
-      <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-[#d8b468]/22 bg-[#09080c]/96 p-6 text-center shadow-2xl">
-        <h2 className="font-display text-3xl font-bold tracking-wide text-[#ebe7df]">Paused</h2>
-        <p className="mb-2 text-xs text-[#ebe7df]/60">Take a breath. The horde is waiting.</p>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
+      <div className="px-panel flex w-full max-w-sm flex-col gap-3 p-6 text-center">
+        <h2 className="font-display px-title-stroke text-3xl font-bold uppercase tracking-wide text-white">
+          Paused
+        </h2>
+        <p className="mb-1 text-xs font-bold text-white/70">Take a breath. The horde is waiting.</p>
         <button
           onClick={onResume}
-          className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#d8b468] text-sm font-bold text-[#09080c] hover:bg-[#e6c780]"
+          className="px-btn-blue flex h-12 items-center justify-center gap-2 font-display text-sm font-bold uppercase text-white"
         >
           <Play className="h-4 w-4 fill-current" />
-          Resume
+          <span className="px-text-stroke-sm">Resume</span>
         </button>
         <button
           onClick={onSettings}
-          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/14 bg-white/5 text-sm font-semibold text-white hover:bg-white/10"
+          className="px-btn flex h-11 items-center justify-center gap-2 font-display text-xs font-bold uppercase"
         >
           <SettingsIcon className="h-4 w-4" />
-          Settings
+          <span>Settings</span>
         </button>
         <button
           onClick={onRestart}
-          className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/14 bg-white/5 text-sm font-semibold text-white hover:bg-white/10"
+          className="px-btn flex h-11 items-center justify-center gap-2 font-display text-xs font-bold uppercase"
         >
           <RotateCcw className="h-4 w-4" />
-          Restart Run
+          <span>Restart Run</span>
         </button>
         <button
           onClick={onMenu}
-          className="h-10 rounded-xl text-sm font-medium text-white/65 hover:text-white"
+          className="px-btn flex h-10 items-center justify-center font-display text-xs font-bold uppercase text-white/80"
         >
-          Return to Menu
+          Main Menu
         </button>
       </div>
     </div>
@@ -876,28 +880,28 @@ export function RunSummaryModal({
 }) {
   const showRewardAd = isCrazyGamesAvailable() && summary.rewardedDoubleAvailable;
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
-      <div className="panel-scroll flex max-h-[90vh] w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-2xl border border-[#d8b468]/24 bg-[#09080c]/96 p-6 shadow-2xl">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/78 p-4">
+      <div className="panel-scroll px-panel flex max-h-[90vh] w-full max-w-lg flex-col gap-5 overflow-y-auto p-6">
         <div className="text-center">
           <div
-            className="text-xs font-semibold tracking-wider"
+            className="font-display px-text-stroke-sm text-xs font-bold uppercase tracking-wider"
             style={{ color: summary.victory ? '#4ade80' : '#f87171' }}
           >
             {MODE_INFO[summary.mode].name} · {MAPS[summary.mapId].name}
           </div>
-          <h2 className="font-display mt-1 text-4xl font-extrabold tracking-wide text-[#ebe7df]">
+          <h2 className="font-display px-title-stroke mt-1 text-3xl font-bold uppercase tracking-wide text-white sm:text-4xl">
             {summary.victory ? 'Victory' : 'Run Ended'}
           </h2>
           {(summary.isNewBestTime || summary.isNewBestLevel) && (
-            <div className="mt-1 text-xs font-semibold text-[#fbbf24]">
-              {summary.isNewBestTime ? 'New best survival time!' : ''}
+            <div className="mt-1 font-display text-xs font-bold text-[#fde047]">
+              {summary.isNewBestTime ? 'New Best Time!' : ''}
               {summary.isNewBestTime && summary.isNewBestLevel ? ' · ' : ''}
-              {summary.isNewBestLevel ? 'New highest level!' : ''}
+              {summary.isNewBestLevel ? 'New Best Level!' : ''}
             </div>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {[
             ['Survived', formatTime(summary.time)],
             ['Kills', summary.kills.toLocaleString()],
@@ -907,21 +911,21 @@ export function RunSummaryModal({
             ['Best Hit', summary.highestHit.toLocaleString()],
             ['Coins Earned', `+${summary.coinsEarned + summary.bonusCoins}`],
           ].map(([k, v]) => (
-            <div key={k} className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-center">
-              <div className="text-[11px] text-white/55">{k}</div>
-              <div className="font-mono-num mt-0.5 text-lg font-bold text-white">{v}</div>
+            <div key={k} className="border-2 border-[#0b0e12] bg-[#161a1f] px-3 py-2.5 text-center">
+              <div className="text-[10px] font-bold uppercase text-white/60">{k}</div>
+              <div className="font-mono-num px-text-stroke-sm mt-0.5 text-base font-bold text-white">{v}</div>
             </div>
           ))}
         </div>
 
         {summary.topWeapons.length > 0 && (
-          <div className="border-t border-white/10 pt-3">
-            <div className="mb-2 text-xs font-semibold text-white/65">Damage Breakdown</div>
+          <div className="border-t-2 border-[#0b0e12] pt-3">
+            <div className="mb-2 font-display text-xs font-bold uppercase text-white/75">Damage Breakdown</div>
             <div className="flex flex-col gap-1.5">
               {summary.topWeapons.map((w) => (
-                <div key={w.name} className="flex items-center justify-between text-xs">
-                  <span className="text-white/85">{w.name}</span>
-                  <span className="font-mono-num text-white/65">{w.damage.toLocaleString()}</span>
+                <div key={w.name} className="flex items-center justify-between border border-[#0b0e12] bg-[#161a1f] px-2.5 py-1 text-xs">
+                  <span className="font-bold text-white/90">{w.name}</span>
+                  <span className="font-mono-num text-[#fde047]">{w.damage.toLocaleString()}</span>
                 </div>
               ))}
             </div>
@@ -929,9 +933,9 @@ export function RunSummaryModal({
         )}
 
         {summary.newAchievements.length > 0 && (
-          <div className="rounded-xl border border-[#34d399]/35 bg-[#34d399]/10 px-4 py-3">
-            <div className="text-xs font-semibold text-[#34d399]">Achievements Unlocked</div>
-            <div className="mt-1 text-sm font-medium text-white">
+          <div className="border-2 border-[#4ade80] bg-[#132a1c] px-4 py-3">
+            <div className="font-display text-xs font-bold uppercase text-[#4ade80]">Achievements Unlocked</div>
+            <div className="mt-1 text-sm font-bold text-white">
               {summary.newAchievements.join(' · ')}
             </div>
           </div>
@@ -940,7 +944,7 @@ export function RunSummaryModal({
         {showRewardAd && (
           <button
             onClick={onRewardedDouble}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#38bdf8]/60 bg-[#38bdf8]/15 text-sm font-bold text-[#7dd3fc] hover:bg-[#38bdf8]/25"
+            className="px-btn-gold flex h-11 w-full items-center justify-center gap-2 font-display text-xs font-bold uppercase"
           >
             Watch Ad to Double Coins
           </button>
@@ -949,16 +953,16 @@ export function RunSummaryModal({
         <div className="grid grid-cols-2 gap-3">
           <button
             onClick={onMenu}
-            className="h-12 rounded-xl border border-white/14 bg-white/5 text-sm font-semibold text-white hover:bg-white/12"
+            className="px-btn h-12 font-display text-xs font-bold uppercase text-white"
           >
             Main Menu
           </button>
           <button
             onClick={onPlayAgain}
-            className="flex h-12 items-center justify-center gap-2 rounded-xl bg-[#d8b468] text-sm font-bold text-[#09080c] hover:bg-[#e6c780]"
+            className="px-btn-blue flex h-12 items-center justify-center gap-2 font-display text-xs font-bold uppercase text-white"
           >
             <RotateCcw className="h-4 w-4" />
-            Play Again
+            <span className="px-text-stroke-sm">Play Again</span>
           </button>
         </div>
       </div>

@@ -362,6 +362,7 @@ export class StriderfallEngine {
   private peakAirHeight = 0;
   private walkPhase = 0;
   private swingAnim = 0;
+  private swingDur = 0.35;
   private bossTookDamage = false;
 
   private stats!: PlayerStats;
@@ -495,16 +496,18 @@ export class StriderfallEngine {
 
     this.isSoftwareGl = detectSoftwareWebGL();
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl && initialSave.settings.graphicsQuality !== 'low',
+      antialias: false,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.08;
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    this.renderer.setSize(width, height);
+    const pxScale = this.isSoftwareGl ? 0.5 : 0.55;
+    this.renderer.setSize(Math.max(320, Math.floor(width * pxScale)), Math.max(180, Math.floor(height * pxScale)), false);
+    this.renderer.domElement.className = 'pixelated';
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -615,13 +618,23 @@ export class StriderfallEngine {
     this.loop(this.lastTimestamp);
   }
 
+  private getPixelScale(): number {
+    if (this.isSoftwareGl) return 0.45;
+    const q = this.save.settings.graphicsQuality;
+    return q === 'high' ? 0.62 : q === 'medium' ? 0.52 : 0.42;
+  }
+
   private applyQualitySettings(): void {
     const q = this.save.settings.graphicsQuality;
     const isLow = q === 'low';
     const isHigh = q === 'high';
-    const dprCap = isHigh ? 2 : q === 'medium' ? 1.5 : 1;
-    const dpr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, dprCap);
-    this.renderer.setPixelRatio(dpr);
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    const pxScale = this.getPixelScale();
+    const rw = Math.max(320, Math.floor(w * pxScale));
+    const rh = Math.max(180, Math.floor(h * pxScale));
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(rw, rh, false);
 
     const shadowsOn = !this.isSoftwareGl && !isLow;
     this.renderer.shadowMap.enabled = shadowsOn;
@@ -629,7 +642,7 @@ export class StriderfallEngine {
     if (this.sunLight) {
       this.sunLight.castShadow = shadowsOn;
       const desiredSize = isHigh ? 2048 : 1024;
-      this.sunLight.shadow.radius = isHigh ? 3.5 : 2.5;
+      this.sunLight.shadow.radius = isHigh ? 2.5 : 1.8;
       if (shadowsOn && this.sunLight.shadow.mapSize.width !== desiredSize) {
         this.sunLight.shadow.mapSize.set(desiredSize, desiredSize);
         if (this.sunLight.shadow.map) {
@@ -655,15 +668,13 @@ export class StriderfallEngine {
     this.useBloom = !this.isSoftwareGl && !isLow && this.composer !== null;
     if (this.bloomPass) {
       this.bloomPass.enabled = this.useBloom;
-      this.bloomPass.strength = isHigh ? 0.38 : 0.25;
-      this.bloomPass.radius = isHigh ? 0.38 : 0.3;
-      this.bloomPass.threshold = 1.08;
+      this.bloomPass.strength = isHigh ? 0.24 : 0.16;
+      this.bloomPass.radius = isHigh ? 0.25 : 0.2;
+      this.bloomPass.threshold = 1.15;
     }
     if (this.composer) {
-      const w = Math.max(1, this.container.clientWidth);
-      const h = Math.max(1, this.container.clientHeight);
-      this.composer.setPixelRatio(dpr);
-      this.composer.setSize(w, h);
+      this.composer.setPixelRatio(1);
+      this.composer.setSize(rw, rh);
     }
   }
 
@@ -702,14 +713,17 @@ export class StriderfallEngine {
     if (this.disposed) return;
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
+    const pxScale = this.getPixelScale();
+    const rw = Math.max(320, Math.floor(w * pxScale));
+    const rh = Math.max(180, Math.floor(h * pxScale));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(rw, rh, false);
     if (this.composer) {
-      this.composer.setSize(w, h);
+      this.composer.setSize(rw, rh);
     }
     if (this.bloomPass) {
-      this.bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+      this.bloomPass.resolution.set(Math.max(1, Math.floor(rw * 0.5)), Math.max(1, Math.floor(rh * 0.5)));
     }
   };
 
@@ -2661,6 +2675,11 @@ export class StriderfallEngine {
     }
   }
 
+  private triggerAttackAnim(dur = 0.3): void {
+    this.swingDur = Math.max(0.18, dur);
+    this.swingAnim = Math.max(this.swingAnim, this.swingDur);
+  }
+
   // --- Weapons Firing ---
   private fireWeapon(w: ActiveWeaponState): void {
     const def = WEAPONS[w.id];
@@ -2668,15 +2687,16 @@ export class StriderfallEngine {
     const dmg = def.baseDamage * w.damageMult;
     const area = def.baseArea * w.areaMult * this.getEffectiveAreaMult();
     const range = def.baseRange * this.stats.rangeMult * (this.isSynergyActive('arcane') ? 1.18 : 1);
+    const launchBaseY = getTerrainHeightAt(this.playerX, this.playerZ, this.currentMapId) + this.playerY;
 
     switch (w.id) {
       case 'thunder_hammer': {
-        this.swingAnim = 0.35;
+        this.triggerAttackAnim(0.35);
         sound.playHammer();
         const hitX = this.playerX + this.playerFacingX * 1.9;
         const hitZ = this.playerZ + this.playerFacingZ * 1.9;
         this.spawnSlashRing(hitX, hitZ, 0xfbbf24, 0.5, area, 1.15, 0.3);
-        this.spawnBurst(hitX, 0.4, hitZ, 0xfbbf24, 12, 8);
+        this.spawnBurst(hitX, getTerrainHeightAt(hitX, hitZ, this.currentMapId) + 0.4, hitZ, 0xfbbf24, 12, 8);
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.25);
         for (let i = this.enemies.length - 1; i >= 0; i--) {
           const e = this.enemies[i];
@@ -2707,7 +2727,7 @@ export class StriderfallEngine {
       }
 
       case 'void_scythe': {
-        this.swingAnim = 0.28;
+        this.triggerAttackAnim(0.28);
         sound.playSlash();
         const isEvo = w.evolved === 'frozen_reaper';
         const baseAngle = Math.atan2(this.playerFacingZ, this.playerFacingX);
@@ -2737,6 +2757,7 @@ export class StriderfallEngine {
       }
 
       case 'fire_wand': {
+        this.triggerAttackAnim(0.28);
         const isEvo = w.evolved === 'inferno_storm';
         const shots = isEvo ? count + 3 : count;
         sound.playFire();
@@ -2753,12 +2774,12 @@ export class StriderfallEngine {
             new THREE.MeshBasicMaterial({ color: hdrColor(isEvo ? 0xff4500 : 0xff7b29, 1.65) })
           );
           if (isEvo) mesh.scale.setScalar(1.45);
-          mesh.position.set(this.playerX, 1.0, this.playerZ);
+          mesh.position.set(this.playerX, launchBaseY + 1.0, this.playerZ);
           this.vfxGroup.add(mesh);
           this.projectiles.push({
             mesh,
             x: this.playerX,
-            y: 1.0,
+            y: launchBaseY + 1.0,
             z: this.playerZ,
             vx: Math.cos(a) * speed,
             vy: 0,
@@ -2789,10 +2810,10 @@ export class StriderfallEngine {
         for (let b = 0; b < bolts; b++) {
           let curr = this.findNearestEnemy(this.playerX, this.playerZ, range, usedAll);
           if (!curr) continue;
-          const pts: THREE.Vector3[] = [new THREE.Vector3(this.playerX, 1.4, this.playerZ)];
+          const pts: THREE.Vector3[] = [new THREE.Vector3(this.playerX, launchBaseY + 1.4, this.playerZ)];
           const hitChain = new Set<number>();
           for (let j = 0; j < maxJumps && curr; j++) {
-            pts.push(new THREE.Vector3(curr.x, 1.3, curr.z));
+            pts.push(new THREE.Vector3(curr.x, getTerrainHeightAt(curr.x, curr.z, this.currentMapId) + 1.3, curr.z));
             hitChain.add(curr.id);
             usedAll.add(curr.id);
             this.damageEnemy(curr, dmg * (1 - j * 0.05), w.id, 1.5);
@@ -2818,12 +2839,12 @@ export class StriderfallEngine {
             new THREE.MeshBasicMaterial({ color: isEvo ? 0x86efac : 0x4ade80 })
           );
           mesh.scale.setScalar(0.8);
-          mesh.position.set(this.playerX, 1.4, this.playerZ);
+          mesh.position.set(this.playerX, launchBaseY + 1.4, this.playerZ);
           this.vfxGroup.add(mesh);
           this.projectiles.push({
             mesh,
             x: this.playerX,
-            y: 1.4,
+            y: launchBaseY + 1.4,
             z: this.playerZ,
             vx: (Math.cos(ang) * dist) / flight,
             vy: 8.5,
@@ -2863,12 +2884,12 @@ export class StriderfallEngine {
             })
           );
           mesh.scale.setScalar(w.areaMult);
-          mesh.position.set(this.playerX, 1.0, this.playerZ);
+          mesh.position.set(this.playerX, launchBaseY + 1.0, this.playerZ);
           this.vfxGroup.add(mesh);
           this.projectiles.push({
             mesh,
             x: this.playerX,
-            y: 1.0,
+            y: launchBaseY + 1.0,
             z: this.playerZ,
             vx: Math.cos(a) * 20,
             vy: 0,
@@ -2903,15 +2924,16 @@ export class StriderfallEngine {
               depthWrite: false,
             })
           );
+          const gy = getTerrainHeightAt(tx, tz, this.currentMapId);
           ring.rotation.x = -Math.PI * 0.5;
-          ring.position.set(tx, 0.08, tz);
+          ring.position.set(tx, gy + 0.12, tz);
           this.vfxGroup.add(ring);
 
           const rock = new THREE.Mesh(
             new THREE.DodecahedronGeometry(1.05, 0),
             new THREE.MeshBasicMaterial({ color: hdrColor(0xff6b2c, 1.6) })
           );
-          rock.position.set(tx, 22, tz);
+          rock.position.set(tx, gy + 22, tz);
           this.vfxGroup.add(rock);
 
           this.zones.push({
@@ -2944,12 +2966,12 @@ export class StriderfallEngine {
             new THREE.MeshBasicMaterial({ color: 0xcbd5e1 })
           );
           mesh.rotation.y = Math.atan2(Math.cos(a), Math.sin(a));
-          mesh.position.set(this.playerX, 1.0, this.playerZ);
+          mesh.position.set(this.playerX, launchBaseY + 1.0, this.playerZ);
           this.vfxGroup.add(mesh);
           this.projectiles.push({
             mesh,
             x: this.playerX,
-            y: 1.0,
+            y: launchBaseY + 1.0,
             z: this.playerZ,
             vx: Math.cos(a) * 28,
             vy: 0,
@@ -2969,9 +2991,10 @@ export class StriderfallEngine {
       }
 
       case 'frost_nova': {
+        this.triggerAttackAnim(0.38);
         sound.playFrost();
         this.spawnSlashRing(this.playerX, this.playerZ, 0x67e8f9, 0.8, area, 1.15, 0.42);
-        this.spawnBurst(this.playerX, 0.8, this.playerZ, 0xa5f3fc, 16, 9);
+        this.spawnBurst(this.playerX, launchBaseY + 0.8, this.playerZ, 0xa5f3fc, 16, 9);
         for (let i = this.enemies.length - 1; i >= 0; i--) {
           const e = this.enemies[i];
           if (Math.hypot(e.x - this.playerX, e.z - this.playerZ) <= area + e.radius) {
@@ -2983,14 +3006,18 @@ export class StriderfallEngine {
       }
 
       case 'spirit_turret': {
+        this.triggerAttackAnim(0.28);
         const maxTurrets = Math.min(4, count);
-        while (this.turrets.length >= maxTurrets) {
-          const old = this.turrets.shift()!;
+        while (this.turrets.filter((t) => t.kind !== 'tesla').length >= maxTurrets) {
+          const idx = this.turrets.findIndex((t) => t.kind !== 'tesla');
+          if (idx < 0) break;
+          const [old] = this.turrets.splice(idx, 1);
           this.vfxGroup.remove(old.group);
         }
         const a = Math.random() * Math.PI * 2;
         const tx = this.playerX + Math.cos(a) * 2.8;
         const tz = this.playerZ + Math.sin(a) * 2.8;
+        const ty = getTerrainHeightAt(tx, tz, this.currentMapId);
         const group = new THREE.Group();
         const base = new THREE.Mesh(
           new THREE.CylinderGeometry(0.42, 0.65, 0.9, 6),
@@ -3010,7 +3037,7 @@ export class StriderfallEngine {
         );
         crystal.position.y = 1.35;
         group.add(crystal);
-        group.position.set(tx, 0, tz);
+        group.position.set(tx, ty, tz);
         this.vfxGroup.add(group);
         this.turrets.push({
           group,
@@ -3041,7 +3068,7 @@ export class StriderfallEngine {
             })
           );
           mesh.rotation.x = -Math.PI * 0.5;
-          mesh.position.set(tx, 0.1, tz);
+          mesh.position.set(tx, getTerrainHeightAt(tx, tz, this.currentMapId) + 0.14, tz);
           this.vfxGroup.add(mesh);
           this.zones.push({
             mesh,
@@ -3083,12 +3110,12 @@ export class StriderfallEngine {
           );
           mesh.rotation.x = -Math.PI * 0.5;
           mesh.rotation.z = -a;
-          mesh.position.set(this.playerX, 0.95, this.playerZ);
+          mesh.position.set(this.playerX, launchBaseY + 0.95, this.playerZ);
           this.vfxGroup.add(mesh);
           this.projectiles.push({
             mesh,
             x: this.playerX,
-            y: 0.95,
+            y: launchBaseY + 0.95,
             z: this.playerZ,
             vx: Math.cos(a) * speed,
             vy: 0,
@@ -3138,7 +3165,7 @@ export class StriderfallEngine {
             depthWrite: false,
           });
           const mesh = new THREE.Mesh(geo, mat);
-          mesh.position.set(this.playerX + dx * beamLen * 0.5, 1.05, this.playerZ + dz * beamLen * 0.5);
+          mesh.position.set(this.playerX + dx * beamLen * 0.5, launchBaseY + 1.05, this.playerZ + dz * beamLen * 0.5);
           mesh.rotation.y = -a;
           this.vfxGroup.add(mesh);
           this.beams.push({ mesh, life: evolved ? 0.3 : 0.22, maxLife: evolved ? 0.3 : 0.22 });
@@ -3161,25 +3188,36 @@ export class StriderfallEngine {
       }
 
       case 'sun_lance': {
+        this.triggerAttackAnim(0.28);
         const t = this.findNearestEnemy(this.playerX, this.playerZ, range);
         const baseAng = t
           ? Math.atan2(t.z - this.playerZ, t.x - this.playerX)
           : Math.atan2(this.playerFacingZ, this.playerFacingX);
         sound.playSlash();
+        const boltScale = Math.min(1.4, area);
         for (let i = 0; i < count; i++) {
           const a = baseAng + (i - (count - 1) * 0.5) * 0.16;
-          const mesh = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.11, 0.18, 2.75 * Math.min(1.4, area), 6),
-            new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+          const bolt = new THREE.Group();
+          const shaft = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.08, 0.11, 2.1 * boltScale, 6),
+            new THREE.MeshBasicMaterial({ color: hdrColor(0xfacc15, 1.5) })
           );
-          mesh.rotation.z = Math.PI * 0.5;
-          mesh.rotation.y = -a;
-          mesh.position.set(this.playerX, 1.05, this.playerZ);
-          this.vfxGroup.add(mesh);
+          shaft.rotation.x = Math.PI * 0.5;
+          bolt.add(shaft);
+          const head = new THREE.Mesh(
+            new THREE.ConeGeometry(0.22 * boltScale, 0.65 * boltScale, 6),
+            new THREE.MeshBasicMaterial({ color: hdrColor(0xfef08a, 1.8) })
+          );
+          head.rotation.x = Math.PI * 0.5;
+          head.position.z = 1.2 * boltScale;
+          bolt.add(head);
+          bolt.rotation.y = Math.PI * 0.5 - a;
+          bolt.position.set(this.playerX, launchBaseY + 1.05, this.playerZ);
+          this.vfxGroup.add(bolt);
           this.projectiles.push({
-            mesh,
+            mesh: bolt as unknown as THREE.Mesh,
             x: this.playerX,
-            y: 1.05,
+            y: launchBaseY + 1.05,
             z: this.playerZ,
             vx: Math.cos(a) * 32,
             vy: 0,
@@ -3199,7 +3237,7 @@ export class StriderfallEngine {
       }
 
       case 'seismic_ring': {
-        this.swingAnim = 0.35;
+        this.triggerAttackAnim(0.35);
         sound.playHammer();
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.24);
         this.spawnSlashRing(this.playerX, this.playerZ, 0xd97706, 0.8, area, 1.18, 0.42);
@@ -3233,14 +3271,15 @@ export class StriderfallEngine {
               depthWrite: false,
             })
           );
+          const gy = getTerrainHeightAt(tx, tz, this.currentMapId);
           ring.rotation.x = -Math.PI * 0.5;
-          ring.position.set(tx, 0.08, tz);
+          ring.position.set(tx, gy + 0.12, tz);
           this.vfxGroup.add(ring);
           const star = new THREE.Mesh(
             new THREE.OctahedronGeometry(0.85, 0),
             new THREE.MeshBasicMaterial({ color: 0xc4b5fd })
           );
-          star.position.set(tx, 20, tz);
+          star.position.set(tx, gy + 20, tz);
           this.vfxGroup.add(star);
           this.zones.push({
             mesh: ring,
@@ -3291,7 +3330,7 @@ export class StriderfallEngine {
         );
         crystal.position.y = 1.55;
         group.add(crystal);
-        group.position.set(tx, 0, tz);
+        group.position.set(tx, getTerrainHeightAt(tx, tz, this.currentMapId), tz);
         this.vfxGroup.add(group);
         this.turrets.push({
           group,
@@ -3309,6 +3348,7 @@ export class StriderfallEngine {
       }
 
       case 'ice_spear': {
+        this.triggerAttackAnim(0.28);
         const t = this.findNearestEnemy(this.playerX, this.playerZ, range);
         const baseAng = t
           ? Math.atan2(t.z - this.playerZ, t.x - this.playerX)
@@ -3320,14 +3360,15 @@ export class StriderfallEngine {
             new THREE.ConeGeometry(0.24 * Math.min(1.4, area), 2.35, 5),
             new THREE.MeshBasicMaterial({ color: hdrColor(0x67e8f9, 1.55) })
           );
+          mesh.rotation.order = 'YXZ';
           mesh.rotation.x = Math.PI * 0.5;
-          mesh.rotation.z = -a - Math.PI * 0.5;
-          mesh.position.set(this.playerX, 1.0, this.playerZ);
+          mesh.rotation.y = Math.PI * 0.5 - a;
+          mesh.position.set(this.playerX, launchBaseY + 1.0, this.playerZ);
           this.vfxGroup.add(mesh);
           this.projectiles.push({
             mesh,
             x: this.playerX,
-            y: 1.0,
+            y: launchBaseY + 1.0,
             z: this.playerZ,
             vx: Math.cos(a) * 28,
             vy: 0,
@@ -3347,6 +3388,7 @@ export class StriderfallEngine {
       }
 
       case 'ember_nova': {
+        this.triggerAttackAnim(0.28);
         sound.playFire();
         const spin = this.runTime * 1.9;
         for (let i = 0; i < count; i++) {
@@ -3356,12 +3398,12 @@ export class StriderfallEngine {
             new THREE.MeshBasicMaterial({ color: hdrColor(i % 2 === 0 ? 0xfb923c : 0xfacc15, 1.6) })
           );
           mesh.scale.setScalar(0.72 * Math.min(1.4, area));
-          mesh.position.set(this.playerX, 0.95, this.playerZ);
+          mesh.position.set(this.playerX, launchBaseY + 0.95, this.playerZ);
           this.vfxGroup.add(mesh);
           this.projectiles.push({
             mesh,
             x: this.playerX,
-            y: 0.95,
+            y: launchBaseY + 0.95,
             z: this.playerZ,
             vx: Math.cos(a) * 16.5,
             vy: 0,
@@ -3972,8 +4014,8 @@ export class StriderfallEngine {
     }
 
     if (this.swingAnim > 0) {
-      this.swingAnim -= dt;
-      this.playerRig.weaponPivot.rotation.x = Math.sin((1 - this.swingAnim / 0.35) * Math.PI) * 1.6;
+      this.swingAnim = Math.max(0, this.swingAnim - dt);
+      this.playerRig.weaponPivot.rotation.x = Math.sin((1 - this.swingAnim / Math.max(0.05, this.swingDur)) * Math.PI) * 1.6;
     } else {
       this.playerRig.weaponPivot.rotation.x = THREE.MathUtils.damp(this.playerRig.weaponPivot.rotation.x, 0, 12, dt);
     }
@@ -4728,6 +4770,12 @@ export class StriderfallEngine {
 
       p.x += p.vx * dt;
       p.z += p.vz * dt;
+      if (p.kind !== 'flask') {
+        p.y = getTerrainHeightAt(p.x, p.z, this.currentMapId) + 1.0;
+      } else {
+        const floorY = getTerrainHeightAt(p.x, p.z, this.currentMapId) + 0.25;
+        if (p.y < floorY) p.y = floorY;
+      }
       p.mesh.position.set(p.x, p.y, p.z);
 
       let remove = p.life <= 0;
@@ -4801,14 +4849,15 @@ export class StriderfallEngine {
 
       if (z.kind === 'meteor') {
         const progress = 1 - Math.max(0, z.life / z.maxLife);
+        const gy = getTerrainHeightAt(z.x, z.z, this.currentMapId);
         if (z.extraMesh) {
-          z.extraMesh.position.y = 22 * (1 - progress);
+          z.extraMesh.position.y = gy + 22 * (1 - progress);
         }
         if (z.life <= 0) {
           sound.playExplosion();
           this.shakeIntensity = Math.max(this.shakeIntensity, 0.3);
           this.spawnSlashRing(z.x, z.z, 0xfb7185, 0.5, z.radius * 1.1, 1.2, 0.32);
-          this.spawnBurst(z.x, 0.6, z.z, 0xff7b29, 18, 11);
+          this.spawnBurst(z.x, gy + 0.6, z.z, 0xff7b29, 18, 11);
           for (let j = this.enemies.length - 1; j >= 0; j--) {
             const e = this.enemies[j];
             if (Math.hypot(e.x - z.x, e.z - z.z) <= z.radius + e.radius) {
@@ -4888,6 +4937,7 @@ export class StriderfallEngine {
       t.crystal.rotation.y += dt * 3;
       t.fireTimer -= dt;
       if (t.fireTimer <= 0) {
+        const ty = getTerrainHeightAt(t.x, t.z, this.currentMapId);
         if (t.kind === 'tesla') {
           const pulseR = t.area ?? 5.5;
           const hits = this.enemies.filter(
@@ -4897,9 +4947,9 @@ export class StriderfallEngine {
             t.fireTimer = 1.05;
             sound.playLightning();
             this.spawnSlashRing(t.x, t.z, 0x38bdf8, 0.4, pulseR, 1.08, 0.3);
-            const pts: THREE.Vector3[] = [new THREE.Vector3(t.x, 1.55, t.z)];
+            const pts: THREE.Vector3[] = [new THREE.Vector3(t.x, ty + 1.55, t.z)];
             for (let k = 0; k < Math.min(5, hits.length); k++) {
-              pts.push(new THREE.Vector3(hits[k].x, 1.1, hits[k].z));
+              pts.push(new THREE.Vector3(hits[k].x, getTerrainHeightAt(hits[k].x, hits[k].z, this.currentMapId) + 1.1, hits[k].z));
               this.damageEnemy(hits[k], t.damage, 'tesla_coil', 1.8, t.x, t.z);
             }
             this.spawnLightningLine(pts, 0x7dd3fc);
@@ -4918,12 +4968,12 @@ export class StriderfallEngine {
               new THREE.MeshBasicMaterial({ color: 0x2dd4bf })
             );
             mesh.scale.setScalar(0.6);
-            mesh.position.set(t.x, 1.25, t.z);
+            mesh.position.set(t.x, ty + 1.25, t.z);
             this.vfxGroup.add(mesh);
             this.projectiles.push({
               mesh,
               x: t.x,
-              y: 1.25,
+              y: ty + 1.25,
               z: t.z,
               vx: (dx / d) * 24,
               vy: 0,

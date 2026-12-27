@@ -86,14 +86,14 @@ export function ShrineModal({ choices, onSelect }: ShrineModalProps) {
   }, [choices, handlePick]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
-      <div className="flex w-full max-w-4xl flex-col items-center gap-6">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
+      <div className="flex w-full max-w-4xl flex-col items-center gap-5">
         <div className="text-center">
-          <div className="text-xs font-semibold tracking-widest uppercase text-[#7dd3fc]">
+          <div className="font-display px-text-stroke-sm text-xs font-bold uppercase tracking-widest text-[#38bdf8]">
             Charge Shrine Awakened
           </div>
-          <h2 className="font-display mt-1 text-3xl font-bold tracking-wide text-[#ebe7df] sm:text-4xl">
-            Claim a blessing
+          <h2 className="font-display px-title-stroke mt-1 text-2xl font-bold uppercase tracking-wide text-white sm:text-4xl">
+            Claim a Blessing
           </h2>
         </div>
 
@@ -110,40 +110,45 @@ export function ShrineModal({ choices, onSelect }: ShrineModalProps) {
                 onClick={() => handlePick(c.id)}
                 disabled={pickedId !== null}
                 style={{
-                  backgroundColor: rarity.bg,
-                  borderColor: isPicked ? '#7dd3fc' : rarity.border,
+                  backgroundColor: '#1f242a',
+                  borderColor: isPicked ? '#ffffff' : rarity.border,
+                  boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.16), 0 5px 0 #0b0e12',
                 }}
-                className={`group flex flex-col items-center gap-4 rounded-xl border-2 px-5 py-7 text-center transition duration-150 ${
+                className={`group flex flex-col items-center gap-4 border-[3px] px-5 py-6 text-center transition duration-100 ${
                   isPicked
-                    ? 'scale-[1.03] shadow-[0_0_28px_rgba(125,211,252,0.35)]'
+                    ? 'scale-[1.03]'
                     : isDimmed
                     ? 'opacity-40'
-                    : 'hover:-translate-y-1 hover:shadow-xl'
+                    : 'hover:-translate-y-1 hover:brightness-110'
                 }`}
               >
                 <div className="flex w-full items-center justify-between text-[11px] font-bold uppercase tracking-wider">
-                  <span style={{ color: rarity.color }}>{rarity.label}</span>
-                  <span className="font-mono-num rounded border border-white/15 bg-black/35 px-1.5 py-0.5 text-white/70">
-                    {idx + 1}
+                  <span className="font-display px-text-stroke-sm" style={{ color: rarity.color }}>
+                    {rarity.label}
+                  </span>
+                  <span className="font-mono-num border border-[#0b0e12] bg-[#14181d] px-1.5 py-0.5 text-white/80">
+                    [{idx + 1}]
                   </span>
                 </div>
 
                 <div
-                  className="flex h-16 w-16 items-center justify-center rounded-full border-2 bg-black/45"
+                  className="flex h-16 w-16 items-center justify-center border-[3px] bg-[#14181d]"
                   style={{ borderColor: c.color, color: c.color }}
                 >
                   <ShrineStatIcon kind={c.applyKind} className="h-8 w-8" />
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <div className="font-display text-lg font-bold text-[#ebe7df]">{c.name}</div>
+                  <div className="font-display px-text-stroke-sm text-base font-bold text-white">
+                    {c.name}
+                  </div>
                   <div
                     className="font-mono-num text-sm font-extrabold tracking-wide"
                     style={{ color: c.color }}
                   >
                     {c.statLabel}
                   </div>
-                  <div className="mt-1 text-xs leading-relaxed text-white/70">{c.description}</div>
+                  <div className="mt-1 text-xs leading-relaxed text-white/80">{c.description}</div>
                 </div>
               </button>
             );

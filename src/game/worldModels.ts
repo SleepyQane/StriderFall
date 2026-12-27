@@ -3,7 +3,7 @@ import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { EnemyMeshBundle } from './models';
 import type { EnemyType } from './types';
-import { applyFresnelRim } from './graphics';
+import { applyFresnelRim, applyPixelFiltering } from './graphics';
 
 const loader = new GLTFLoader();
 const cache = new Map<string, Promise<GLTF>>();
@@ -49,7 +49,8 @@ export function attachSkeleton(bundle: EnemyMeshBundle, type: EnemyType): void {
         const isWarrior = cfg[0] === 'Warrior';
         mat.roughness = isWarrior ? 0.5 : 0.78;
         mat.metalness = isWarrior ? 0.34 : 0.08;
-        applyFresnelRim(mat, cfg[1], 0.34, 3.3);
+        applyPixelFiltering(mat);
+        applyFresnelRim(mat, cfg[1], 0.32, 3.0);
       }
       mesh.material = mat;
       if (mesh.name.endsWith('_Body')) driver = mesh;
@@ -104,8 +105,9 @@ export function swapTrees(world: THREE.Group, originals: THREE.Object3D[], matri
       const treeMat = (src.material as THREE.Material).clone();
       if ((treeMat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
         const std = treeMat as THREE.MeshStandardMaterial;
-        std.roughness = Math.max(std.roughness ?? 0.9, 0.9);
+        std.roughness = Math.max(std.roughness ?? 0.9, 0.92);
         std.metalness = 0.0;
+        applyPixelFiltering(std);
       }
       const inst = new THREE.InstancedMesh(geo, treeMat, mine.length);
       mine.forEach((m, j) => inst.setMatrixAt(j, m));

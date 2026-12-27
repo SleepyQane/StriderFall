@@ -429,7 +429,7 @@ export function buildPlayerModel(charDef: CharacterDef): PlayerRig {
   let wings: THREE.Object3D | undefined;
 
   if (isHunter) {
-    // Van Helsing: scarf + flared hunter duster + wide-brim hat + silver saw-scythe
+    // Van Helsing: scarf + flared hunter duster + wide-brim hat + gilded hunter crossbow
     const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.062, 8, 16), cloakMat);
     scarf.rotation.x = Math.PI * 0.5;
     scarf.position.y = neckY + 0.01;
@@ -462,20 +462,20 @@ export function buildPlayerModel(charDef: CharacterDef): PlayerRig {
     hatBand.position.y = 0.19;
     headGroup.add(hatBand);
 
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 2.35, 10), woodMat);
-    shaft.rotation.x = Math.PI * 0.5;
-    shaft.position.set(0, 0.18, 0.44);
-    weaponPivot.add(shaft);
-    const blade = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.055, 6, 18, Math.PI * 0.88), steelMat);
-    blade.position.set(0, 0.56, 1.44);
-    blade.rotation.y = Math.PI * 0.5;
-    blade.rotation.z = Math.PI * 0.15;
-    weaponPivot.add(blade);
-    const edge = new THREE.Mesh(new THREE.TorusGeometry(0.61, 0.026, 5, 18, Math.PI * 0.78), glowMat);
-    edge.position.set(0, 0.56, 1.44);
-    edge.rotation.y = Math.PI * 0.5;
-    edge.rotation.z = Math.PI * 0.18;
-    weaponPivot.add(edge);
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 1.05), woodMat);
+    stock.position.set(0, 0.08, 0.38);
+    weaponPivot.add(stock);
+    const prod = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.07, 0.12), steelMat);
+    prod.position.set(0, 0.12, 0.78);
+    weaponPivot.add(prod);
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.9, 6), glowMat);
+    bolt.rotation.x = Math.PI * 0.5;
+    bolt.position.set(0, 0.16, 0.56);
+    weaponPivot.add(bolt);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 6), glowMat);
+    tip.rotation.x = Math.PI * 0.5;
+    tip.position.set(0, 0.16, 1.08);
+    weaponPivot.add(tip);
   } else if (isHeavy) {
     // Thor Odinson: chest armor disks + braided red beard + winged helm + crackling Mjolnir
     for (let sx = -1; sx <= 1; sx += 2) {
