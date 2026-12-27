@@ -29,6 +29,11 @@ export type EvolutionId =
   | 'prism_beam';
 
 export type EnemyType =
+  | 'stalker'
+  | 'lurker'
+  | 'howler'
+  | 'juggernaut'
+  | 'weaver'
   | 'swarmer'
   | 'brute'
   | 'charger'
@@ -47,7 +52,9 @@ export type BossId =
   | 'elder_bramble'
   | 'cinder_colossus'
   | 'glacial_leviathan'
-  | 'void_overlord';
+  | 'void_overlord'
+  | 'pale_mother'
+  | 'hollow_hunter';
 
 export type MapId =
   | 'forgotten_forest'

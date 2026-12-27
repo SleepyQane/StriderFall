@@ -6,12 +6,12 @@ import { applyFresnelRim, applyPixelFiltering, tuneActorMaterialRoughness } from
 
 // KayKit Adventurers (CC0). gear lists the only optional meshes each hero shows.
 const HEROES: Record<string, { file: string; gear: string[]; tint: number; attack: string }> = {
-  wanderer: { file: 'Rogue_Hooded', gear: ['Rogue_Cape', '2H_Crossbow'], tint: 0xd8b89a, attack: '2H_Ranged_Shoot' },
-  berserker: { file: 'Barbarian', gear: ['Barbarian_Cape', 'Barbarian_Hat', '2H_Axe'], tint: 0xffffff, attack: '2H_Melee_Attack_Chop' },
-  arcanist: { file: 'Mage', gear: ['Mage_Cape', 'Mage_Hat', '2H_Staff'], tint: 0xd9b8ff, attack: 'Spellcast_Shoot' },
-  engineer: { file: 'Rogue', gear: ['1H_Crossbow'], tint: 0x9fe8dc, attack: '1H_Ranged_Shoot' },
-  frostwarden: { file: 'Knight', gear: ['Knight_Cape', '2H_Sword'], tint: 0xbfe3ff, attack: '2H_Melee_Attack_Spin' },
-  pyromancer: { file: 'Mage', gear: ['Mage_Cape', '1H_Wand'], tint: 0xff9a9a, attack: 'Spellcast_Shoot' },
+  wanderer: { file: 'Rogue_Hooded', gear: ['Rogue_Cape', '2H_Crossbow'], tint: 0x6f6258, attack: '2H_Ranged_Shoot' },
+  berserker: { file: 'Barbarian', gear: ['Barbarian_Cape', 'Barbarian_Hat', '2H_Axe'], tint: 0x8a6a62, attack: '2H_Melee_Attack_Chop' },
+  arcanist: { file: 'Mage', gear: ['Mage_Cape', 'Mage_Hat', '2H_Staff'], tint: 0x6d5a85, attack: 'Spellcast_Shoot' },
+  engineer: { file: 'Rogue', gear: ['1H_Crossbow'], tint: 0x5d7a70, attack: '1H_Ranged_Shoot' },
+  frostwarden: { file: 'Knight', gear: ['Knight_Cape', '2H_Sword'], tint: 0x71879c, attack: '2H_Melee_Attack_Spin' },
+  pyromancer: { file: 'Mage', gear: ['Mage_Cape', '1H_Wand'], tint: 0x8c3f3f, attack: 'Spellcast_Shoot' },
 };
 const BODY = /_(Arm(Left|Right)|Body|Head(_Hooded)?|Leg(Left|Right))$/;
 
@@ -50,7 +50,8 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
       mat.color.setHex(cfg.tint);
       tuneActorMaterialRoughness(mat, mesh.name);
       applyPixelFiltering(mat);
-      applyFresnelRim(mat, cfg.tint, 0.36, 2.8);
+      // Blood-red edge light so dark heroes still read against dark maps
+      applyFresnelRim(mat, 0xc0262d, 0.55, 2.4);
       mesh.material = mat;
       rig.flashMaterials.push(mat);
     }

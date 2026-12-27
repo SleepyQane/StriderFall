@@ -808,7 +808,7 @@ function addSpiderLeg(
  * All 13 enemy archetypes redesigned as distinct non-human silhouettes across
  * Insectoid Aliens, Undead/Zombies, Industrial Robots, and Eldritch Constructs.
  */
-export function buildEnemyModel(type: EnemyType): EnemyMeshBundle {
+function buildBaseEnemyModel(type: EnemyType): EnemyMeshBundle {
   const r = __enemy(type);
   applyFresnelRim(r.mainMat, ENEMY_ARCHETYPES[type].colorHex, 0.34, 3.3);
   attachSkeleton(r, type); return r;
@@ -1395,6 +1395,31 @@ function __enemy(type: EnemyType): EnemyMeshBundle {
  * mechanical engines, rotating astrolabe rings, mandibles, and glowing cores.
  */
 export function buildBossModel(bossId: BossId): EnemyMeshBundle {
+  if (bossId !== 'pale_mother' && bossId !== 'hollow_hunter') return buildBaseBossModel(bossId);
+  const mother = bossId === 'pale_mother';
+  const bundle = buildBaseBossModel(mother ? 'elder_bramble' : 'void_overlord');
+  bundle.body.scale.multiply(new THREE.Vector3(...((mother ? [1.35, 0.8, 1.35] : [0.65, 1.3, 0.65]) as [number, number, number])));
+  bundle.baseColor = mother ? 0xbfb8a8 : 0x3a0d12;
+  bundle.mainMat.color.setHex(bundle.baseColor);
+  const wash = new THREE.Color(mother ? 0xe8e2d0 : 0x3a0d12);
+  bundle.body.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+    if (mesh.material === bundle.mainMat || !mat.color) return;
+    mat.color.lerp(wash, 0.75);
+    mesh.material = mat;
+  });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: mother ? 0xbef264 : 0xff2a2a });
+  for (let i = 0; i < (mother ? 9 : 4); i++) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), eyeMat);
+    eye.position.set(((i % 3) - 1) * 0.45, 2.4 + Math.floor(i / 3) * 0.45, 1.3);
+    bundle.body.add(eye);
+  }
+  return bundle;
+}
+
+function buildBaseBossModel(bossId: BossId): EnemyMeshBundle {
   const def = BOSSES[bossId];
   const group = new THREE.Group();
   const body = new THREE.Group();
@@ -2105,3 +2130,38 @@ export function buildArtifactModel(
   return { group, core, halo };
 }
 
+
+// Horror variants: reshaped base bodies with their own tint, glowing eyes and spines
+const VARIANTS = {
+  stalker: { base: 'assassin', scale: [0.8, 1.45, 0.8], tint: 0xd9d4cc, eye: 0xff2a2a, spines: 0 },
+  lurker: { base: 'swarmer', scale: [1.7, 0.65, 2.1], tint: 0x3f4a2f, eye: 0xbef264, spines: 5 },
+  howler: { base: 'spitter', scale: [0.85, 1.35, 0.85], tint: 0x4a1f2e, eye: 0xfb7185, spines: 3 },
+  juggernaut: { base: 'brute', scale: [1.4, 1.2, 1.4], tint: 0x5b2a2a, eye: 0xf97316, spines: 7 },
+  weaver: { base: 'flyer', scale: [1.3, 0.8, 1.3], tint: 0x1e1b2e, eye: 0xa855f7, spines: 4 },
+} as const;
+
+export function buildEnemyModel(type: Parameters<typeof buildBaseEnemyModel>[0]): ReturnType<typeof buildBaseEnemyModel> {
+  if (!(type in VARIANTS)) return buildBaseEnemyModel(type);
+  const v = VARIANTS[type as keyof typeof VARIANTS];
+  const bundle = buildBaseEnemyModel(v.base);
+  bundle.body.scale.multiply(new THREE.Vector3(...v.scale));
+  bundle.baseColor = v.tint;
+  bundle.body.userData.tint = v.tint;
+  bundle.mainMat.color.setHex(v.tint);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: v.eye });
+  for (const side of [-0.16, 0.16]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), eyeMat);
+    eye.position.set(side, 1.25, 0.48);
+    eye.userData.keep = true;
+    bundle.body.add(eye);
+  }
+  const boneMat = new THREE.MeshLambertMaterial({ color: 0xcfc6b0 });
+  for (let i = 0; i < v.spines; i++) {
+    const spine = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.55, 5), boneMat);
+    spine.position.set((i % 2 ? 0.18 : -0.18), 1.35 - i * 0.08, -0.2 - i * 0.07);
+    spine.rotation.x = -0.7;
+    spine.userData.keep = true;
+    bundle.body.add(spine);
+  }
+  return bundle;
+}

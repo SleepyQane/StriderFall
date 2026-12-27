@@ -1,3 +1,4 @@
+import { addLandmarks, makeElite, updateExpansion, onKill } from './expansion';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -1615,10 +1616,10 @@ export class StriderfallEngine {
 
     this.hemiLight.color.setHex(map.hemiSky);
     this.hemiLight.groundColor.setHex(map.hemiGround);
-    this.hemiLight.intensity = map.hemiIntensity;
+    this.hemiLight.intensity = map.hemiIntensity * 0.75;
 
     this.sunLight.color.setHex(map.sunColor);
-    this.sunLight.intensity = map.sunIntensity;
+    this.sunLight.intensity = map.sunIntensity * 0.65;
 
     // Gentle opposite sky bounce fill so shaded sides & Graveyard silhouettes remain easy to read
     this.rimLight.color.setHex(isDesert ? 0xd9ecff : isGraveyard ? 0x9ec0e8 : 0xbce0f7);
@@ -1628,7 +1629,19 @@ export class StriderfallEngine {
     const useNormalMaps = this.save.settings.graphicsQuality !== 'low';
     const built = buildStylizedWorld(this.worldGroup, map, maxAniso, useNormalMaps);
     this.skyDome = built.skyDome;
-    this.propObstacles = built.obstacles;
+    this.propObstacles = built.obstacles.concat(addLandmarks(this.worldGroup, mapId));
+    // Grim palette: dim and cool every lit surface in the world once
+    const grim = new THREE.Color(0x6a6468);
+    this.worldGroup.traverse((o) => {
+      const material = (o as THREE.Mesh).material;
+      for (const m of Array.isArray(material) ? material : material ? [material] : []) {
+        const lit = m as THREE.MeshStandardMaterial;
+        if (lit.color && !(m as THREE.MeshBasicMaterial).isMeshBasicMaterial && !lit.userData.grim) {
+          lit.userData.grim = true;
+          lit.color.multiply(grim);
+        }
+      }
+    });
     this.grassInst = built.grassInst;
     this.grassBases = built.grassBases;
     this.ambientParticles = built.ambientParticles;
@@ -2052,6 +2065,7 @@ export class StriderfallEngine {
       animSeed: Math.random() * Math.PI * 2,
     };
     this.enemies.push(e);
+    if (this.runTime > 100 && Math.random() < Math.min(0.08, this.runTime / 6000)) makeElite(e);
     return e;
   }
 
@@ -2497,6 +2511,7 @@ export class StriderfallEngine {
     if (idx !== -1) this.enemies.splice(idx, 1);
 
     this.entityGroup.remove(e.bundle.group);
+    onKill(this, e);
 
     this.kills += 1;
     this.killStreak += 1;
@@ -4076,6 +4091,7 @@ export class StriderfallEngine {
     this.updateOrbVisuals(dt);
 
     // Entities update
+    updateExpansion(this, dt);
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
     this.updateZones(dt);
@@ -4277,7 +4293,9 @@ export class StriderfallEngine {
       } else {
         const mapBoss = MAPS[this.currentMapId].bossId;
         const bossId =
-          this.bossSpawnIndex === 0 ? mapBoss : BOSS_LIST[this.bossSpawnIndex % BOSS_LIST.length].id;
+          this.bossSpawnIndex === 0 ? mapBoss
+          : this.bossSpawnIndex === 1 ? (Math.random() < 0.5 ? 'pale_mother' : 'hollow_hunter')
+          : BOSS_LIST[this.bossSpawnIndex % BOSS_LIST.length].id;
         this.spawnBoss(bossId);
         this.bossSpawnIndex += 1;
         if (this.currentMode === 'classic' && this.targetTime !== null) {
@@ -4371,6 +4389,13 @@ export class StriderfallEngine {
   }
 
   private rollEnemyType(minutes: number): EnemyType {
+    // New horror enemies unlock as the run goes on
+    const unlocked: EnemyType[] = [];
+    if (this.runTime > 40) unlocked.push('lurker');
+    if (this.runTime > 90) unlocked.push('howler', 'stalker');
+    if (this.runTime > 150) unlocked.push('weaver');
+    if (this.runTime > 210) unlocked.push('juggernaut');
+    if (unlocked.length && Math.random() < 0.24) return unlocked[Math.floor(Math.random() * unlocked.length)];
     const r = Math.random();
     // Pure swarmers during the gentle first 22 seconds
     if (this.runTime < 22) {
@@ -4510,7 +4535,31 @@ export class StriderfallEngine {
         if (e.aiTimer <= 0) {
           e.aiTimer = e.phase === 2 ? 2.4 : 3.4;
           const pattern = Math.random();
-          if (e.bossId === 'void_overlord' && pattern < 0.34) {
+          if (e.phase === 2) {
+            for (let k = 1; k <= 3; k++) {
+              this.spawnZone(e.x + dx * (k / 3), e.z + dz * (k / 3), 3, 0.8 + k * 0.25, Math.round(e.damage * 0.6), 'boss_slam');
+            }
+          }
+          if (e.bossId === 'pale_mother' && pattern < 0.65) {
+            if (pattern < 0.33 && this.enemies.length < 110) {
+              for (let m = 0; m < (e.phase === 2 ? 4 : 2); m++) this.spawnEnemy('lurker', undefined, e.x + m * 2 - 3, e.z + 3);
+            } else {
+              // Ring of rot with one gap to escape through
+              const gap = Math.floor(Math.random() * 10);
+              for (let m = 0; m < 10; m++) {
+                if (m === gap || m === (gap + 1) % 10) continue;
+                const a = (m / 10) * Math.PI * 2;
+                this.spawnZone(this.playerX + Math.cos(a) * 7, this.playerZ + Math.sin(a) * 7, 2.6, 1.3, e.damage, 'boss_slam');
+              }
+            }
+          } else if (e.bossId === 'hollow_hunter' && pattern < 0.65) {
+            this.spawnBurst(e.x, 2, e.z, 0xff2a2a, 20, 9);
+            e.x = this.playerX + nx * 8;
+            e.z = this.playerZ + nz * 8;
+            this.spawnBurst(e.x, 2, e.z, 0xff2a2a, 20, 9);
+            this.spawnZone(this.playerX, this.playerZ, 4, 1.0, e.damage, 'boss_slam');
+            sound.playTeleport();
+          } else if (e.bossId === 'void_overlord' && pattern < 0.34) {
             // Void Overlord rift teleport near player with slash rings
             this.spawnSlashRing(e.x, e.z, 0xc084fc, 0.6, 4.2, 1.3, 0.36);
             const a = Math.random() * Math.PI * 2;
@@ -4585,13 +4634,75 @@ export class StriderfallEngine {
           e.aiTimer = 2.4;
           this.spawnEnemyOrb(e.x, e.z, nx * 10.5, nz * 10.5, e.damage, 0x86efac);
         }
+      } else if (e.type === 'stalker') {
+        e.aiTimer -= dt;
+        if (e.aiTimer <= 0 && dist > 5 && dist < 22) {
+          e.aiTimer = 5;
+          this.spawnBurst(e.x, 1.2, e.z, 0xff2a2a, 10, 6);
+          // Reappear on the far side of the player, with room to react
+          e.x = this.playerX + nx * 5;
+          e.z = this.playerZ + nz * 5;
+          this.spawnBurst(e.x, 1.2, e.z, 0xff2a2a, 10, 6);
+          sound.playTeleport();
+        } else {
+          e.x += nx * e.speed * speedMult * dt;
+          e.z += nz * e.speed * speedMult * dt;
+        }
+      } else if (e.type === 'lurker') {
+        e.aiTimer -= dt;
+        if (e.state === 'chase') {
+          e.x += nx * e.speed * speedMult * dt;
+          e.z += nz * e.speed * speedMult * dt;
+          if (dist < 9 && e.aiTimer <= 0) {
+            e.state = 'windup';
+            e.aiTimer = 0.6;
+            this.spawnSlashRing(e.x, e.z, 0xbef264, 0.4, 2, 1.2, 0.5);
+          }
+        } else if (e.state === 'windup') {
+          if (e.aiTimer <= 0) {
+            e.state = 'charge';
+            e.aiTimer = 0.4;
+            e.chargeDirX = nx;
+            e.chargeDirZ = nz;
+          }
+        } else {
+          e.x += e.chargeDirX * 19 * speedMult * dt;
+          e.z += e.chargeDirZ * 19 * speedMult * dt;
+          if (e.aiTimer <= 0) {
+            e.state = 'chase';
+            e.aiTimer = 3;
+          }
+        }
+      } else if (e.type === 'howler' || e.type === 'weaver') {
+        const circle = e.type === 'weaver';
+        const toward = dist > 13 ? 1 : dist < 8 ? -0.7 : 0;
+        const orbit = circle ? (e.id.toString().length % 2 ? 0.8 : -0.8) : 0;
+        e.x += (nx * toward - nz * orbit) * e.speed * speedMult * dt;
+        e.z += (nz * toward + nx * orbit) * e.speed * speedMult * dt;
+        e.aiTimer -= dt;
+        if (e.aiTimer <= 0 && dist < 20) {
+          e.aiTimer = circle ? 2.2 : 3.6;
+          const base = Math.atan2(nz, nx);
+          for (const off of circle ? [0] : [-0.35, 0, 0.35]) {
+            this.spawnEnemyOrb(e.x, e.z, Math.cos(base + off) * 9, Math.sin(base + off) * 9, e.damage, circle ? 0xa855f7 : 0xfb7185);
+          }
+        }
+      } else if (e.type === 'juggernaut') {
+        e.x += nx * e.speed * speedMult * dt;
+        e.z += nz * e.speed * speedMult * dt;
+        e.aiTimer -= dt;
+        if (e.aiTimer <= 0 && dist < 8) {
+          e.aiTimer = 4.5;
+          this.spawnZone(e.x, e.z, 4.6, 1.0, e.damage, 'boss_slam');
+        }
       } else if (e.type === 'assassin') {
         // Curve sideways to flank
         const side = Math.sin(this.runTime * 1.4 + e.animSeed);
         const dirX = nx - nz * 0.55 * side;
         const dirZ = nz + nx * 0.55 * side;
-        e.x += dirX * e.speed * speedMult * dt;
-        e.z += dirZ * e.speed * speedMult * dt;
+        const dirLen = Math.hypot(dirX, dirZ);
+        e.x += (dirX / dirLen) * e.speed * speedMult * dt;
+        e.z += (dirZ / dirLen) * e.speed * speedMult * dt;
       } else if (e.type === 'summoner') {
         if (dist > 14) {
           e.x += nx * e.speed * speedMult * dt;
@@ -4631,38 +4742,58 @@ export class StriderfallEngine {
       e.vx *= Math.max(0, 1 - dt * 8);
       e.vz *= Math.max(0, 1 - dt * 8);
 
-      // Fast neighbor separation
+      // Neighbor separation: sum all pushes, then apply one capped, dt-scaled step
       const cx = Math.floor(e.x / cellSize);
       const cz = Math.floor(e.z / cellSize);
-      // Check adjacent cells too: same-cell-only separation lets crowds overlap
-      // at cell borders, then causes visible jitter as they fight for the same spot.
+      let pushX = 0;
+      let pushZ = 0;
       for (let gx = -1; gx <= 1; gx++) {
         for (let gz = -1; gz <= 1; gz++) {
-          const key = (cx + gx + 128) * 512 + (cz + gz + 128);
-          const bucket = this.spatialGrid.get(key);
+          const bucket = this.spatialGrid.get((cx + gx + 128) * 512 + (cz + gz + 128));
           if (!bucket) continue;
-          for (let b = 0; b < bucket.length; b++) {
-            const o = bucket[b];
+          for (const o of bucket) {
             if (o === e || o.hp <= 0) continue;
             const sx = e.x - o.x;
             const sz = e.z - o.z;
             const d2 = sx * sx + sz * sz;
             const minR = e.radius + o.radius;
             if (d2 >= minR * minR) continue;
-
-            // Deterministic direction for exact overlaps; random jitter here
-            // made enemies twitch differently from frame to frame.
+            // Heavier bodies (bosses, brutes) yield less
+            const share = (o.radius * o.radius) / (e.radius * e.radius + o.radius * o.radius);
             if (d2 <= 0.0001) {
-              const angle = ((e.id * 0.754877666 + o.id * 0.569840296) % 1) * Math.PI * 2;
-              e.x += Math.cos(angle) * 0.12;
-              e.z += Math.sin(angle) * 0.12;
+              const angle = e.animSeed - o.animSeed;
+              pushX += Math.cos(angle) * minR * share;
+              pushZ += Math.sin(angle) * minR * share;
               continue;
             }
             const d = Math.sqrt(d2);
-            const push = Math.min(0.55, (minR - d) * 0.32);
-            e.x += (sx / d) * push;
-            e.z += (sz / d) * push;
+            pushX += (sx / d) * (minR - d) * share;
+            pushZ += (sz / d) * (minR - d) * share;
           }
+        }
+      }
+      const pushLen = Math.hypot(pushX, pushZ);
+      if (pushLen > 0.0001) {
+        const step = Math.min(pushLen * (1 - Math.exp(-18 * dt)), 9 * dt);
+        e.x += (pushX / pushLen) * step;
+        e.z += (pushZ / pushLen) * step;
+      }
+
+      // Solid scenery: slide around it (bosses smash through)
+      if (!e.bossId && e.type !== 'flyer' && e.type !== 'weaver') {
+        for (const obs of this.propObstacles) {
+          const ox = e.x - obs.x;
+          const oz = e.z - obs.z;
+          const min = obs.r + e.radius * 0.8;
+          if (Math.abs(ox) >= min || Math.abs(oz) >= min) continue;
+          const d = Math.hypot(ox, oz);
+          if (d >= min || d < 0.001) continue;
+          e.x = obs.x + (ox / d) * min;
+          e.z = obs.z + (oz / d) * min;
+          // Sideways nudge so enemies do not stick on the far side
+          const side = e.animSeed % 2 > 1 ? 1 : -1;
+          e.x += (-oz / d) * side * e.speed * dt;
+          e.z += (ox / d) * side * e.speed * dt;
         }
       }
 
@@ -4674,7 +4805,11 @@ export class StriderfallEngine {
         e.z *= eMaxR / er;
       }
 
-      e.rotY = Math.atan2(nx, nz);
+      // Face the charge direction while charging, and turn smoothly
+      const charging = e.type === 'charger' && e.state !== 'chase';
+      const targetRot = charging ? Math.atan2(e.chargeDirX, e.chargeDirZ) : Math.atan2(nx, nz);
+      const turn = Math.atan2(Math.sin(targetRot - e.rotY), Math.cos(targetRot - e.rotY));
+      e.rotY += turn * (1 - Math.exp(-12 * dt));
       const egY = getTerrainHeightAt(e.x, e.z, this.currentMapId);
       e.bundle.group.position.set(e.x, egY, e.z);
       e.bundle.group.rotation.y = e.rotY;

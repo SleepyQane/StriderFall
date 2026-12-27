@@ -19,7 +19,7 @@ function load(path: string) {
 
 // Flyers keep their winged procedural model.
 const SKELETONS: Partial<Record<EnemyType, [string, number]>> = {
-  swarmer: ['Minion', 0xffffff], splitter: ['Minion', 0x9dffb0], exploder: ['Minion', 0xff7a50],
+  swarmer: ['Minion', 0x8a9a6a], splitter: ['Minion', 0x9dffb0], exploder: ['Minion', 0xff7a50],
   brute: ['Warrior', 0xffc9a0], shielded: ['Warrior', 0xa0c8ff], elite: ['Warrior', 0xffd35a],
   miniboss: ['Warrior', 0xff6a6a], charger: ['Rogue', 0xffa070], assassin: ['Rogue', 0x9a8ac0],
   spitter: ['Mage', 0xa8ff70], summoner: ['Mage', 0xd090ff], buffer: ['Mage', 0x70e8ff],
@@ -45,12 +45,13 @@ export function attachSkeleton(bundle: EnemyMeshBundle, type: EnemyType): void {
       if (!mesh.isMesh) return;
       if (!mat) {
         mat = (mesh.material as THREE.MeshStandardMaterial).clone();
-        mat.color.setHex(cfg[1]);
+        const tint: number = bundle.body.userData.tint ?? cfg[1];
+        mat.color.setHex(tint).multiplyScalar(0.75);
         const isWarrior = cfg[0] === 'Warrior';
         mat.roughness = isWarrior ? 0.5 : 0.78;
         mat.metalness = isWarrior ? 0.34 : 0.08;
         applyPixelFiltering(mat);
-        applyFresnelRim(mat, cfg[1], 0.32, 3.0);
+        applyFresnelRim(mat, tint, 0.32, 3.0);
       }
       mesh.material = mat;
       if (mesh.name.endsWith('_Body')) driver = mesh;
@@ -62,7 +63,7 @@ export function attachSkeleton(bundle: EnemyMeshBundle, type: EnemyType): void {
 
     model.scale.setScalar(THREE.MathUtils.clamp(height / 2.3, 0.45, 2.2));
     bundle.body.add(model);
-    for (const child of bundle.body.children) if (child !== model) child.visible = false;
+    for (const child of bundle.body.children) if (child !== model && !child.userData.keep) child.visible = false;
 
     const mixer = new THREE.AnimationMixer(model);
     const run = mixer.clipAction(clip).play();
@@ -109,6 +110,7 @@ export function swapTrees(world: THREE.Group, originals: THREE.Object3D[], matri
         std.metalness = 0.0;
         applyPixelFiltering(std);
       }
+      (treeMat as THREE.MeshStandardMaterial).color?.multiply(new THREE.Color(0x5a4a48));
       const inst = new THREE.InstancedMesh(geo, treeMat, mine.length);
       mine.forEach((m, j) => inst.setMatrixAt(j, m));
       inst.castShadow = true;
