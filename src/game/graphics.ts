@@ -86,6 +86,14 @@ export function applyPixelFiltering(mat: THREE.Material): void {
   if (!std || !std.isMeshStandardMaterial) return;
   for (const tex of [std.map, std.emissiveMap, std.roughnessMap, std.normalMap]) {
     if (!tex) continue;
+    if (
+      tex.magFilter === THREE.NearestFilter &&
+      tex.minFilter === THREE.NearestFilter &&
+      tex.generateMipmaps === false &&
+      tex.anisotropy === 1
+    ) {
+      continue;
+    }
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
     tex.generateMipmaps = false;

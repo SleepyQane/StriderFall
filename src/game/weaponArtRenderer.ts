@@ -51,7 +51,6 @@ function ensureStudioRenderer(): { renderer: THREE.WebGLRenderer; env: THREE.Tex
       }
       if (studioRenderer) {
         studioRenderer.dispose();
-        studioRenderer.forceContextLoss?.();
         studioRenderer = null;
       }
     }, 2500);

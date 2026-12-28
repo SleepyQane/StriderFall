@@ -327,21 +327,27 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
           <span className="font-mono-num px-text-stroke-sm text-[#f4f2ec]">{hud.kills} kills</span>
         </div>
 
+        {/* Blue Shield bar above the HP bar — shrinks on hit and disappears at 0 */}
+        {hud.shield > 0 && (
+          <div className="relative h-4 w-[210px] border-[3px] border-[#120a0c] bg-[#0f172a] shadow-[0_2px_0_rgba(0,0,0,0.55)]">
+            <div
+              className="h-full bg-[#38bdf8] shadow-[inset_0_2px_0_#bae6fd] transition-[width] duration-100 ease-out"
+              style={{ width: `${shieldPct}%` }}
+            />
+            <div className="font-mono-num px-text-stroke-sm absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white">
+              {hud.shield}
+            </div>
+          </div>
+        )}
+
         {/* Thick beveled Red HP bar with centered white outlined numbers */}
         <div className="relative h-6 w-[210px] border-[3px] border-[#120a0c] bg-[#1b1114] shadow-[0_3px_0_rgba(0,0,0,0.55)]">
           <div
             className="h-full bg-[#dc2626] shadow-[inset_0_2px_0_#f87171] transition-[width] duration-100 ease-out"
             style={{ width: `${hpPct}%` }}
           />
-          {shieldPct > 0 && (
-            <div
-              className="absolute top-0 bottom-0 left-0 bg-[#d4625a]/80 transition-[width] duration-100 ease-out"
-              style={{ width: `${shieldPct}%` }}
-            />
-          )}
           <div className="font-mono-num px-text-stroke-sm absolute inset-0 flex items-center justify-center text-xs font-bold text-white">
             {hud.hp}/{hud.maxHp}
-            {hud.shield > 0 ? ` +${hud.shield}` : ''}
           </div>
         </div>
 

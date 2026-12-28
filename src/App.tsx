@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, Play, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react';
+import { Lock, Play, Volume2, VolumeX } from 'lucide-react';
 import { GameHUD } from './components/GameHUD';
 import {
   Award,
@@ -137,8 +137,8 @@ export default function App() {
     engineRef.current?.setPreviewMode('hero');
   };
 
-  const handleSetupStepChange = useCallback((step: SetupStep) => {
-    engineRef.current?.setPreviewMode(step === 'character' ? 'hero' : 'biome');
+  const handleSetupStepChange = useCallback((_step: SetupStep) => {
+    engineRef.current?.setPreviewMode('hero');
   }, []);
 
   const handleCloseSetup = () => {
@@ -296,7 +296,7 @@ export default function App() {
                 <button
                   onClick={() => {
                     sound.unlock();
-                    handlePlay();
+                    handleOpenSetup();
                   }}
                   className="px-btn px-btn-blue flex h-16 min-w-[210px] items-center justify-center gap-3 px-10 font-display text-2xl font-bold uppercase tracking-[0.12em] text-white"
                 >
@@ -304,17 +304,6 @@ export default function App() {
                   <span className="px-text-stroke">Play</span>
                 </button>
               </div>
-
-              <button
-                onClick={() => {
-                  sound.unlock();
-                  handleOpenSetup();
-                }}
-                className="px-btn-blue flex h-11 items-center justify-center gap-2 px-6 font-display text-xs font-bold uppercase tracking-wider text-white sm:text-sm"
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-                <span className="px-text-stroke-sm">Heroes & Biomes</span>
-              </button>
 
               {/* Compact Mode Switcher Row */}
               <div className="mt-1 flex max-w-xl flex-wrap items-center justify-center gap-1.5">
@@ -445,7 +434,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Dedicated 3-Step Pre-Run Setup Screens after pressing Play */}
+      {/* Unified Single-Screen Pre-Run Setup after pressing Play */}
       {hud?.phase === 'menu' && showSetup && (
         <RunSetupScreen
           save={save}

@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import {
   ArrowLeft,
-  ArrowRight,
   Check,
   Clock,
   Flame,
@@ -19,11 +18,9 @@ import {
   DIFFICULTY_MULT,
   getDailyChallengeInfo,
   getModeUnlockStatus,
-  getMutatorCoinBonus,
   MAP_LIST,
   MAPS,
   MODE_INFO,
-  MUTATOR_LIST,
   RUN_LENGTH_SECONDS,
   WEAPON_LIST,
   WEAPONS,
@@ -33,7 +30,6 @@ import {
   DifficultyId,
   GameModeId,
   MapId,
-  MutatorId,
   RunLengthId,
   SaveData,
 } from '../game/types';
@@ -50,12 +46,6 @@ interface RunSetupScreenProps {
   onStepChange?: (step: SetupStep) => void;
 }
 
-const STEPS: Array<{ id: SetupStep; num: string; label: string }> = [
-  { id: 'character', num: '1', label: 'Character' },
-  { id: 'biome', num: '2', label: 'Biome' },
-  { id: 'mode', num: '3', label: 'Difficulty & Launch' },
-];
-
 const MODE_ACCENTS: Record<GameModeId, string> = {
   classic: '#c98a2e',
   daily: '#2dd4bf',
@@ -71,11 +61,9 @@ export function RunSetupScreen({
   onStartRun,
   onStepChange,
 }: RunSetupScreenProps) {
-  const [step, setStep] = useState<SetupStep>('character');
-
   useEffect(() => {
-    onStepChange?.(step === 'biome' ? 'character' : step);
-  }, [step, onStepChange]);
+    onStepChange?.('character');
+  }, [onStepChange]);
 
   const daily = getDailyChallengeInfo();
   const selectedChar = CHARACTERS[save.selectedCharacter] || CHARACTERS.wanderer;
@@ -87,7 +75,6 @@ export function RunSetupScreen({
   const modeUnlock = getModeUnlockStatus(save.selectedMode, save.stats);
   const activeModeId: GameModeId = modeUnlock.unlocked ? save.selectedMode : 'classic';
   const selectedMode = MODE_INFO[activeModeId];
-  const selectedDiff = DIFFICULTY_MULT[save.selectedDifficulty];
 
   const selectCharPreview = (id: CharacterId) => {
     onUpdate({ ...save, selectedCharacter: id });
@@ -102,73 +89,26 @@ export function RunSetupScreen({
     });
   };
 
-  const goPrev = () => {
-    if (step === 'character') onBack();
-    else if (step === 'biome') setStep('character');
-    else setStep('biome');
+  const handleStart = () => {
+    if (!charUnlocked) return;
+    onStartRun();
   };
-
-  const goNext = () => {
-    if (step === 'character') {
-      if (!charUnlocked) return;
-      setStep('biome');
-    } else if (step === 'biome') {
-      onStartRun();
-    } else {
-      onStartRun();
-    }
-  };
-
-  const stepIndex = STEPS.findIndex((s) => s.id === step);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-30 flex flex-col">
-      {/* Top Navigation & Sequential Step Breadcrumb */}
-      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-3 border-b-[3px] border-[#120a0c] bg-[#241619]/95 px-4 py-2.5 shadow-[0_3px_0_rgba(0,0,0,0.45)] sm:px-6">
+      {/* Slim Top Bar */}
+      <div className="pointer-events-auto flex items-center justify-between gap-3 border-b-[3px] border-[#120a0c] bg-[#241619]/95 px-4 py-2.5 shadow-[0_3px_0_rgba(0,0,0,0.45)] sm:px-6">
         <div className="flex items-center gap-2.5">
           <button
-            onClick={goPrev}
+            onClick={onBack}
             className="px-btn flex h-9 items-center gap-1.5 px-3 font-display text-xs font-bold uppercase"
           >
             <ArrowLeft className="h-3.5 w-3.5 text-[#f7cf6c]" />
-            <span className="hidden sm:inline">{step === 'character' ? 'Menu' : 'Back'}</span>
+            <span>Menu</span>
           </button>
-
-          <nav aria-label="Run setup steps" className="flex items-center gap-1.5">
-            {STEPS.filter((s) => s.id !== 'mode').map((s, idx) => {
-              const isCurrent = s.id === step;
-              const isDone = idx < stepIndex;
-              return (
-                <button
-                  key={s.id}
-                  onClick={() => {
-                    if (s.id !== 'character' && !charUnlocked) return;
-                    setStep(s.id);
-                  }}
-                  className={`flex h-9 items-center gap-2 px-3 font-display text-[11px] font-bold uppercase transition ${
-                    isCurrent
-                      ? 'px-btn-blue text-white'
-                      : isDone
-                      ? 'px-panel-soft border-[#4ade80] text-[#86efac]'
-                      : 'px-panel-soft text-white/60 hover:text-white'
-                  }`}
-                >
-                  <span
-                    className={`flex h-4 w-4 items-center justify-center border border-[#120a0c] text-[10px] font-bold ${
-                      isCurrent
-                        ? 'bg-[#d9a441] text-[#120a0c]'
-                        : isDone
-                        ? 'bg-[#4ade80] text-[#052e16]'
-                        : 'bg-black/40 text-white/80'
-                    }`}
-                  >
-                    {isDone ? <Check className="h-3 w-3 stroke-[3]" /> : s.num}
-                  </span>
-                  <span className="hidden md:inline">{s.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+          <span className="font-display px-text-stroke-sm hidden text-sm font-bold uppercase tracking-wider text-white sm:inline">
+            Prepare Run
+          </span>
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -186,455 +126,298 @@ export function RunSetupScreen({
         </div>
       </div>
 
-      {/* SCREEN 1: CHARACTER SELECTION (Left Grid | Open Live 3D Hero Center | Right Dossier + CONFIRM) */}
-      {step === 'character' && (
-        <div className="flex min-h-0 flex-1 flex-col items-stretch justify-between gap-4 p-4 md:flex-row md:items-center md:p-6">
-          {/* LEFT: Beveled Stone Grid of Hero Tiles */}
-          <div className="px-panel pointer-events-auto flex max-h-[42vh] w-full flex-col md:max-h-[78vh] md:w-[320px] lg:w-[356px]">
-            <div className="flex items-center justify-between border-b-[3px] border-[#120a0c] bg-[#1b1114] px-4 py-2.5">
-              <div>
-                <h1 className="font-display px-text-stroke-sm text-sm font-bold uppercase tracking-wider text-white sm:text-base">
-                  Character Selection
-                </h1>
-                <p className="text-[11px] font-bold text-white/60">
-                  {save.unlockedCharacters.length}/{CHARACTER_LIST.length} Unlocked
-                </p>
-              </div>
-            </div>
-
-            <div className="panel-scroll grid grid-cols-3 gap-2.5 overflow-y-auto p-3.5 sm:grid-cols-3">
-              {CHARACTER_LIST.map((ch) => {
-                const unlocked = save.unlockedCharacters.includes(ch.id);
-                const selected = save.selectedCharacter === ch.id;
-                return (
-                  <button
-                    key={ch.id}
-                    onClick={() => selectCharPreview(ch.id)}
-                    style={{
-                      borderColor: selected ? '#ffffff' : '#120a0c',
-                      boxShadow: selected
-                        ? `inset 0 0 0 2px ${ch.color}, 0 0 0 2px #120a0c`
-                        : 'inset 0 2px 0 rgba(255,255,255,0.12)',
-                    }}
-                    className={`relative flex flex-col items-center justify-between border-[3px] p-2 text-center transition ${
-                      selected
-                        ? 'bg-[#3a1f24] -translate-y-0.5'
-                        : unlocked
-                        ? 'bg-[#171b21] hover:bg-[#242a33]'
-                        : 'bg-[#111419] opacity-80 hover:opacity-100'
-                    }`}
-                  >
-                    <div
-                      className="flex h-12 w-full items-center justify-center border-2 border-[#120a0c]"
-                      style={{
-                        backgroundColor: unlocked ? `${ch.color}28` : '#0b0d10',
-                        color: unlocked ? ch.color : '#64748b',
-                      }}
-                    >
-                      {unlocked ? (
-                        <WeaponIcon id={ch.startingWeapon} className="h-6 w-6" />
-                      ) : (
-                        <Lock className="h-5 w-5 text-[#d9a441]" />
-                      )}
-                    </div>
-                    <span className="px-text-stroke-sm font-display mt-1.5 w-full truncate text-[10px] font-bold text-white">
-                      {ch.name.split(' ')[0]}
-                    </span>
-                    {!unlocked && (
-                      <span className="font-mono-num text-[9px] font-bold text-[#d9a441]">
-                        {ch.unlockCost}g
-                      </span>
-                    )}
-                    {selected && (
-                      <span
-                        className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center border-2 border-[#120a0c] text-[#120a0c]"
-                        style={{ backgroundColor: '#d9a441' }}
-                      >
-                        <Check className="h-3 w-3 stroke-[3]" />
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* CENTER: Unobstructed Live 3D Pixel Hero */}
-          <div className="hidden flex-1 md:block" />
-
-          {/* RIGHT: Framed Retro Dossier Card with Weapon, Passive, Stats & Blue CONFIRM */}
-          <div className="px-panel pointer-events-auto flex max-h-[44vh] w-full flex-col overflow-hidden md:max-h-[78vh] md:w-[330px] lg:w-[360px]">
-            <div className="panel-scroll flex flex-1 flex-col gap-3.5 overflow-y-auto p-4">
-              {/* Header row with square icon */}
-              <div className="flex items-center gap-3 border-b-2 border-[#120a0c] pb-3">
-                <div
-                  className="flex h-16 w-16 shrink-0 items-center justify-center border-[3px] border-[#120a0c]"
-                  style={{ backgroundColor: `${selectedChar.color}28`, color: selectedChar.color }}
-                >
-                  <WeaponIcon id={selectedChar.startingWeapon} className="h-8 w-8" />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="font-display px-text-stroke-sm truncate text-lg font-bold text-white">
-                    {selectedChar.name}
-                  </h2>
-                  <div className="text-xs font-bold" style={{ color: selectedChar.color }}>
-                    {selectedChar.role}
-                  </div>
-                  <div className="mt-0.5 text-[11px] font-bold text-white/60">
-                    {charUnlocked ? 'Ready for battle' : `Locked · ${selectedChar.unlockCost} Coins`}
-                  </div>
-                </div>
-              </div>
-
-              <p className="text-xs leading-relaxed text-white/85">
-                {selectedChar.description}
-              </p>
-
-              {/* Starting Weapon Block */}
-              <div className="flex items-center gap-3 border-2 border-[#120a0c] bg-[#1b1114] p-2.5">
-                <div className="relative h-14 w-20 shrink-0 overflow-hidden border-2 border-[#120a0c] bg-[#0b0d10]">
-                  <WeaponArtwork
-                    id={selectedChar.startingWeapon}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="font-display text-xs font-bold" style={{ color: startingWeapon.color }}>
-                    {startingWeapon.name}
-                  </div>
-                  <div className="mt-0.5 text-[11px] leading-snug text-white/75">
-                    {startingWeapon.description}
-                  </div>
-                </div>
-              </div>
-
-              {/* Passive Block */}
-              <div className="border-2 border-[#120a0c] bg-[#1b1114] px-3 py-2">
-                <div className="text-[10px] font-bold uppercase tracking-wide text-[#d9a441]">
-                  Passive
-                </div>
-                <div className="text-xs font-bold text-white">{selectedChar.passiveLabel}</div>
-              </div>
-
-              {/* Compact Stats Grid */}
-              <div className="grid grid-cols-4 gap-1.5 text-center">
-                {[
-                  ['HP', String(selectedChar.stats.maxHp)],
-                  ['DMG', String(startingWeapon.baseDamage)],
-                  ['SPD', selectedChar.stats.moveSpeed.toFixed(1)],
-                  ['CD', `${startingWeapon.baseCooldown.toFixed(1)}s`],
-                ].map(([k, v]) => (
-                  <div key={k} className="border-2 border-[#120a0c] bg-[#1b1114] py-1.5">
-                    <div className="text-[9px] font-bold text-white/55">{k}</div>
-                    <div className="font-mono-num text-xs font-bold text-white">{v}</div>
-                  </div>
-                ))}
-              </div>
-
-              {exclusiveWeapons.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] font-bold uppercase text-[#d9a441]">Exclusive:</span>
-                  {exclusiveWeapons.map((ew) => (
-                    <span
-                      key={ew.id}
-                      style={{ borderColor: ew.color, color: ew.color }}
-                      className="flex items-center gap-1 border-2 bg-[#12161b] px-1.5 py-0.5 text-[10px] font-bold"
-                    >
-                      <WeaponIcon id={ew.id} className="h-3 w-3" />
-                      {ew.name}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="border-t-[3px] border-[#120a0c] bg-[#1b1114] p-3">
-              {!charUnlocked ? (
-                <button
-                  onClick={unlockSelectedChar}
-                  disabled={!canAffordChar}
-                  className={`flex h-12 w-full items-center justify-center gap-2 font-display text-sm font-bold uppercase ${
-                    canAffordChar
-                      ? 'px-btn-gold'
-                      : 'cursor-not-allowed border-[3px] border-[#120a0c] bg-[#2a2f36] text-white/40'
-                  }`}
-                >
-                  <Lock className="h-4 w-4" />
-                  <span>
-                    {canAffordChar ? `Unlock · ${selectedChar.unlockCost}g` : `Need ${selectedChar.unlockCost}g`}
-                  </span>
-                </button>
-              ) : (
-                <button
-                  onClick={goNext}
-                  className="px-btn-blue flex h-12 w-full items-center justify-center gap-2 font-display text-sm font-bold uppercase tracking-wider text-white"
-                >
-                  <span className="px-text-stroke-sm">Confirm</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* SCREEN 2: BIOME list in the same spot as the hero list; hero stays visible */}
-      {step === 'biome' && (
-        <div className="flex min-h-0 flex-1 flex-col justify-end p-4 md:justify-center md:p-6">
-          <div className="px-panel pointer-events-auto flex max-h-[60vh] w-full flex-col gap-2 overflow-y-auto p-3 md:w-[340px]">
-            <h1 className="font-display text-sm font-bold uppercase text-white">Choose Biome</h1>
-            {MAP_LIST.map((m) => (
-              <button
-                key={m.id}
-                onClick={() => onUpdate({ ...save, selectedMap: m.id as MapId })}
-                className={`border-[3px] p-3 text-left ${save.selectedMap === m.id ? 'border-white bg-[#3a1f24]' : 'border-[#120a0c] bg-[#1b1114]'}`}
-              >
-                <div className="font-display text-sm font-bold uppercase" style={{ color: m.accent }}>{m.name}</div>
-                <div className="mt-1 text-[11px] text-white/70">Boss: {BOSSES[m.bossId].name}</div>
-              </button>
-            ))}
-            <h2 className="font-display text-sm font-bold uppercase text-white">Difficulty</h2>
-            <div className="grid grid-cols-3 gap-2">
-              {(['normal', 'hard', 'nightmare'] as DifficultyId[]).map((d) => (
-                <button
-                  key={d}
-                  onClick={() => onUpdate({ ...save, selectedDifficulty: d })}
-                  className={`border-[3px] p-2 text-[11px] font-bold uppercase text-white ${save.selectedDifficulty === d ? 'border-white bg-[#3a1f24]' : 'border-[#120a0c] bg-[#1b1114]'}`}
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-            <button onClick={goNext} className="border-[3px] border-[#120a0c] bg-[#8e1f2b] p-3 font-bold uppercase text-white">
-              Start Run
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* SCREEN 3: DIFFICULTY, RUN LENGTH & LAUNCH */}
-      {step === 'mode' && (
-        <div className="pointer-events-auto flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#1b1114]/95 px-4 py-6 sm:px-7">
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-            <div>
-              <h1 className="font-display px-text-stroke text-2xl font-bold uppercase text-white sm:text-3xl">
-                Difficulty & Run Settings
-              </h1>
-              <p className="mt-1 text-xs text-white/75 sm:text-sm">
-                Configure multipliers before launching into {selectedMap.name}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div className="px-panel p-4">
-                <h2 className="font-display mb-3 text-sm font-bold uppercase text-white">
-                  Difficulty Tier
+      {/* Unified Single Screen: Left (Heroes -> Biomes -> Difficulty -> Start Run) | Center (Live 3D Hero) | Right (Dossier) */}
+      <div className="flex min-h-0 flex-1 flex-col items-stretch justify-between gap-3 p-3 sm:p-4 md:flex-row md:items-center md:gap-4 md:p-5">
+        {/* LEFT: Hero list, then Biome list, then Difficulty, then Start Run */}
+        <div className="px-panel pointer-events-auto flex max-h-[54vh] w-full flex-col overflow-hidden md:max-h-[84vh] md:w-[340px] lg:w-[372px]">
+          <div className="panel-scroll flex flex-1 flex-col gap-3 overflow-y-auto p-3">
+            {/* 1. HEROES */}
+            <section>
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <h2 className="font-display px-text-stroke-sm text-xs font-bold uppercase tracking-wider text-white">
+                  1. Heroes
                 </h2>
-                <div className="grid grid-cols-3 gap-2.5">
-                  {(['normal', 'hard', 'nightmare'] as DifficultyId[]).map((d) => {
-                    const active = save.selectedDifficulty === d;
-                    const mult = DIFFICULTY_MULT[d];
-                    const accent =
-                      d === 'nightmare' ? '#f43f5e' : d === 'hard' ? '#fb923c' : '#4ade80';
-                    const Icon = d === 'nightmare' ? Skull : d === 'hard' ? Flame : Shield;
-                    return (
-                      <button
-                        key={d}
-                        onClick={() => onUpdate({ ...save, selectedDifficulty: d })}
-                        style={{ borderColor: active ? '#ffffff' : '#120a0c' }}
-                        className={`flex flex-col items-center border-[3px] px-2.5 py-4 text-center transition ${
-                          active
-                            ? 'bg-[#3a1f24] text-white -translate-y-0.5'
-                            : 'bg-[#1b1114] text-white/75 hover:bg-[#2e1a1f] hover:text-white'
-                        }`}
-                      >
-                        <div
-                          className="mb-2 flex h-10 w-10 items-center justify-center border-2 border-[#120a0c]"
-                          style={{ backgroundColor: `${accent}26`, color: accent }}
-                        >
-                          <Icon className="h-5 w-5" />
-                        </div>
-                        <div className="font-display text-xs font-bold uppercase">{mult.label}</div>
-                        <div className="font-mono-num mt-1 text-xs font-bold" style={{ color: accent }}>
-                          {mult.coins}x Gold
-                        </div>
-                        <div className="mt-0.5 text-[10px] text-white/60">
-                          {Math.round(mult.hp * 100)}% HP
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                <span className="text-[10px] font-bold text-white/60">
+                  {save.unlockedCharacters.length}/{CHARACTER_LIST.length} Unlocked
+                </span>
               </div>
-
-              <div className="px-panel p-4">
-                {activeModeId === 'classic' ? (
-                  <>
-                    <h2 className="font-display mb-3 text-sm font-bold uppercase text-white">
-                      Run Length
-                    </h2>
-                    <div className="grid grid-cols-3 gap-2.5">
-                      {(['short', 'standard', 'long'] as RunLengthId[]).map((len) => {
-                        const active = save.selectedRunLength === len;
-                        const subtitle =
-                          len === 'short' ? 'Quick run' : len === 'standard' ? 'Balanced' : 'Epic';
-                        return (
-                          <button
-                            key={len}
-                            onClick={() => onUpdate({ ...save, selectedRunLength: len })}
-                            style={{ borderColor: active ? '#ffffff' : '#120a0c' }}
-                            className={`flex flex-col items-center border-[3px] px-2.5 py-4 text-center transition ${
-                              active
-                                ? 'bg-[#3a1f24] text-white -translate-y-0.5'
-                                : 'bg-[#1b1114] text-white/75 hover:bg-[#2e1a1f] hover:text-white'
-                            }`}
-                          >
-                            <div
-                              className="mb-2 flex h-10 w-10 items-center justify-center border-2 border-[#120a0c]"
-                              style={{
-                                backgroundColor: active ? '#d9a44130' : 'rgba(255,255,255,0.06)',
-                                color: active ? '#d9a441' : '#cbd5e1',
-                              }}
-                            >
-                              <Clock className="h-5 w-5" />
-                            </div>
-                            <div className="font-display text-xs font-bold uppercase">
-                              {RUN_LENGTH_SECONDS[len].label}
-                            </div>
-                            <div className="mt-1 text-[11px] text-white/60">{subtitle}</div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                ) : activeModeId === 'daily' ? (
-                  <div className="flex h-full flex-col justify-center border-2 border-[#2dd4bf] bg-[#102624] p-4">
-                    <div className="flex items-center gap-2 font-display text-sm font-bold uppercase text-[#5eead4]">
-                      <Sparkles className="h-4 w-4" />
-                      <span>Daily Challenge Override</span>
-                    </div>
-                    <p className="mt-2 text-xs leading-relaxed text-white/85">
-                      Locked into <strong className="text-white">{CHARACTERS[daily.characterId].name}</strong>{' '}
-                      on <strong className="text-white">{MAPS[daily.mapId].name}</strong> (6 min, +150 coins).
-                    </p>
-                  </div>
-                ) : (
-                  <div className="flex h-full flex-col justify-center border-2 border-[#120a0c] bg-[#1b1114] p-4">
-                    <div className="font-display text-sm font-bold uppercase" style={{ color: MODE_ACCENTS[activeModeId] }}>
-                      {selectedMode.name}
-                    </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-white/75">
-                      {selectedMode.description}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Run Mutators */}
-            <div className="px-panel p-4">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-display text-sm font-bold uppercase text-white">Run Mutators</h3>
-                {(() => {
-                  const activeMuts = save.selectedMutators ?? [];
-                  const pct = Math.round(getMutatorCoinBonus(activeMuts) * 100);
-                  return (
-                    <div className="border-2 border-[#120a0c] bg-[#1b1114] px-3 py-1 font-display text-[11px] font-bold text-[#d9a441]">
-                      {activeMuts.length === 0 ? 'None Active' : `${activeMuts.length} Active · +${pct}% Gold`}
-                    </div>
-                  );
-                })()}
-              </div>
-              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {MUTATOR_LIST.map((m) => {
-                  const currentList: MutatorId[] = save.selectedMutators ?? [];
-                  const active = currentList.includes(m.id);
-                  const toggle = () => {
-                    const next = active
-                      ? currentList.filter((id) => id !== m.id)
-                      : [...currentList, m.id];
-                    onUpdate({ ...save, selectedMutators: next });
-                  };
+              <div className="grid grid-cols-4 gap-1.5">
+                {CHARACTER_LIST.map((ch) => {
+                  const unlocked = save.unlockedCharacters.includes(ch.id);
+                  const selected = save.selectedCharacter === ch.id;
                   return (
                     <button
-                      key={`mut_${m.id}`}
-                      type="button"
-                      onClick={toggle}
-                      className="flex flex-col border-2 p-3 text-left transition hover:-translate-y-0.5"
+                      key={ch.id}
+                      onClick={() => selectCharPreview(ch.id)}
                       style={{
-                        borderColor: active ? m.color : '#120a0c',
-                        backgroundColor: active ? '#28313a' : '#1b1114',
+                        borderColor: selected ? '#ffffff' : '#120a0c',
+                        boxShadow: selected
+                          ? `inset 0 0 0 2px ${ch.color}, 0 0 0 2px #120a0c`
+                          : 'inset 0 2px 0 rgba(255,255,255,0.1)',
                       }}
+                      className={`relative flex flex-col items-center justify-between border-[3px] p-1.5 text-center transition ${
+                        selected
+                          ? 'bg-[#3a1f24]'
+                          : unlocked
+                          ? 'bg-[#171b21] hover:bg-[#242a33]'
+                          : 'bg-[#111419] opacity-80 hover:opacity-100'
+                      }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-display text-xs font-bold uppercase" style={{ color: active ? m.color : '#f1f5f9' }}>
-                          {m.name}
-                        </span>
-                        <span className="font-mono-num bg-black/40 px-1.5 py-0.5 text-[10px] font-bold text-[#d9a441]">
-                          +{Math.round(m.coinBonus * 100)}%
-                        </span>
+                      <div
+                        className="flex h-9 w-full items-center justify-center border-2 border-[#120a0c]"
+                        style={{
+                          backgroundColor: unlocked ? `${ch.color}28` : '#0b0d10',
+                          color: unlocked ? ch.color : '#64748b',
+                        }}
+                      >
+                        {unlocked ? (
+                          <WeaponIcon id={ch.startingWeapon} className="h-4 w-4" />
+                        ) : (
+                          <Lock className="h-4 w-4 text-[#d9a441]" />
+                        )}
                       </div>
-                      <p className="mt-1 text-[11px] leading-snug text-white/70">{m.description}</p>
+                      <span className="px-text-stroke-sm font-display mt-1 w-full truncate text-[9px] font-bold text-white">
+                        {ch.name.split(' ')[0]}
+                      </span>
+                      {!unlocked && (
+                        <span className="font-mono-num text-[9px] font-bold text-[#d9a441]">
+                          {ch.unlockCost}g
+                        </span>
+                      )}
+                      {selected && (
+                        <span
+                          className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center border-2 border-[#120a0c] text-[#120a0c]"
+                          style={{ backgroundColor: '#d9a441' }}
+                        >
+                          <Check className="h-2.5 w-2.5 stroke-[3]" />
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </div>
-            </div>
+            </section>
+
+            {/* 2. BIOMES */}
+            <section className="border-t-2 border-[#120a0c] pt-2.5">
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <h2 className="font-display px-text-stroke-sm text-xs font-bold uppercase tracking-wider text-white">
+                  2. Biomes
+                </h2>
+                <span className="text-[10px] font-bold" style={{ color: selectedMap.accent }}>
+                  {selectedMap.name}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {MAP_LIST.map((m) => {
+                  const active = save.selectedMap === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      onClick={() => onUpdate({ ...save, selectedMap: m.id as MapId })}
+                      style={{
+                        borderColor: active ? '#ffffff' : '#120a0c',
+                        boxShadow: active ? `inset 3px 0 0 ${m.accent}` : undefined,
+                      }}
+                      className={`flex items-center justify-between border-[3px] px-2.5 py-2 text-left transition ${
+                        active ? 'bg-[#3a1f24]' : 'bg-[#1b1114] hover:bg-[#2a181c]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-display text-xs font-bold uppercase" style={{ color: m.accent }}>
+                          {m.name}
+                        </div>
+                        <div className="text-[10px] text-white/70">
+                          Boss: {BOSSES[m.bossId].name}
+                        </div>
+                      </div>
+                      {active && (
+                        <Check className="h-4 w-4 shrink-0 text-[#d9a441] stroke-[3]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* 3. DIFFICULTY (+ Run Length for Classic) */}
+            <section className="border-t-2 border-[#120a0c] pt-2.5">
+              <h2 className="font-display px-text-stroke-sm mb-1.5 text-xs font-bold uppercase tracking-wider text-white">
+                3. Difficulty
+              </h2>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['normal', 'hard', 'nightmare'] as DifficultyId[]).map((d) => {
+                  const active = save.selectedDifficulty === d;
+                  const mult = DIFFICULTY_MULT[d];
+                  const accent =
+                    d === 'nightmare' ? '#f43f5e' : d === 'hard' ? '#fb923c' : '#4ade80';
+                  const Icon = d === 'nightmare' ? Skull : d === 'hard' ? Flame : Shield;
+                  return (
+                    <button
+                      key={d}
+                      onClick={() => onUpdate({ ...save, selectedDifficulty: d })}
+                      style={{ borderColor: active ? '#ffffff' : '#120a0c' }}
+                      className={`flex flex-col items-center border-[3px] px-1.5 py-2 text-center transition ${
+                        active
+                          ? 'bg-[#3a1f24] text-white'
+                          : 'bg-[#1b1114] text-white/75 hover:bg-[#2a181c] hover:text-white'
+                      }`}
+                    >
+                      <Icon className="mb-0.5 h-3.5 w-3.5" style={{ color: accent }} />
+                      <div className="font-display text-[10px] font-bold uppercase">{mult.label}</div>
+                      <div className="font-mono-num text-[9px] font-bold" style={{ color: accent }}>
+                        {mult.coins}x Gold
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeModeId === 'classic' ? (
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  {(['short', 'standard', 'long'] as RunLengthId[]).map((len) => {
+                    const active = save.selectedRunLength === len;
+                    return (
+                      <button
+                        key={len}
+                        onClick={() => onUpdate({ ...save, selectedRunLength: len })}
+                        style={{ borderColor: active ? '#d9a441' : '#120a0c' }}
+                        className={`flex items-center justify-center gap-1 border-2 px-1.5 py-1.5 text-[10px] font-bold uppercase transition ${
+                          active ? 'bg-[#3a1f24] text-[#f7cf6c]' : 'bg-[#171113] text-white/65 hover:text-white'
+                        }`}
+                      >
+                        <Clock className="h-3 w-3 shrink-0" />
+                        <span>{RUN_LENGTH_SECONDS[len].label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : activeModeId === 'daily' ? (
+                <div className="mt-2 flex items-center gap-1.5 border-2 border-[#2dd4bf] bg-[#102624] px-2.5 py-1.5 text-[10px] font-bold text-[#5eead4]">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Daily: {CHARACTERS[daily.characterId].name} · {MAPS[daily.mapId].name} (+150g)
+                  </span>
+                </div>
+              ) : null}
+            </section>
+          </div>
+
+          {/* 4. START RUN (or Unlock Hero if locked) */}
+          <div className="border-t-[3px] border-[#120a0c] bg-[#1b1114] p-3">
+            {!charUnlocked ? (
+              <button
+                onClick={unlockSelectedChar}
+                disabled={!canAffordChar}
+                className={`flex h-12 w-full items-center justify-center gap-2 font-display text-sm font-bold uppercase ${
+                  canAffordChar
+                    ? 'px-btn-gold'
+                    : 'cursor-not-allowed border-[3px] border-[#120a0c] bg-[#2a2f36] text-white/40'
+                }`}
+              >
+                <Lock className="h-4 w-4" />
+                <span>
+                  {canAffordChar
+                    ? `Unlock ${selectedChar.name.split(' ')[0]} · ${selectedChar.unlockCost}g`
+                    : `Need ${selectedChar.unlockCost}g`}
+                </span>
+              </button>
+            ) : (
+              <button
+                onClick={handleStart}
+                className="px-btn-blue flex h-12 w-full items-center justify-center gap-2 font-display text-sm font-bold uppercase tracking-wider text-white"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span className="px-text-stroke-sm">Start Run</span>
+              </button>
+            )}
           </div>
         </div>
-      )}
 
-      {/* Sticky Bottom Action Bar (shown for Biome & Mode steps; Character step uses right card CONFIRM) */}
-      {step !== 'character' && (
-        <div className="pointer-events-auto flex flex-col gap-3 border-t-[3px] border-[#120a0c] bg-[#241619]/96 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center border-2 border-[#120a0c] bg-[#1b1114]">
-              <WeaponIcon id={selectedChar.startingWeapon} className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 text-xs">
-              <div className="truncate font-bold text-white">
-                {selectedChar.name} ·{' '}
-                <span style={{ color: selectedMap.accent }}>{selectedMap.name}</span>
-              </div>
-              <div className="truncate text-white/70">
-                {selectedMode.name} · {selectedDiff.label}
-                {activeModeId === 'classic'
-                  ? ` · ${RUN_LENGTH_SECONDS[save.selectedRunLength].label}`
-                  : ''}
-                {(save.selectedMutators?.length ?? 0) > 0
-                  ? ` · ${save.selectedMutators!.length} Mutator${save.selectedMutators!.length > 1 ? 's' : ''} (+${Math.round(getMutatorCoinBonus(save.selectedMutators) * 100)}%)`
-                  : ''}
-              </div>
-            </div>
-          </div>
+        {/* CENTER: Unobstructed Live 3D Hero Preview */}
+        <div className="hidden flex-1 md:block" />
 
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={goPrev}
-              className="px-btn flex h-11 items-center justify-center gap-2 px-5 font-display text-xs font-bold uppercase"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Back</span>
-            </button>
-            <button
-              onClick={goNext}
-              className="px-btn-blue flex h-11 flex-1 items-center justify-center gap-2 px-7 font-display text-sm font-bold uppercase tracking-wider text-white sm:flex-none"
-            >
-              {step === 'mode' ? (
-                <>
-                  <Play className="h-4 w-4 fill-current" />
-                  <span className="px-text-stroke-sm">Start Run</span>
-                </>
-              ) : (
-                <>
-                  <span className="px-text-stroke-sm">Next: Difficulty</span>
-                  <ArrowRight className="h-4 w-4" />
-                </>
-              )}
-            </button>
+        {/* RIGHT: Compact Hero Dossier (desktop) */}
+        <div className="px-panel pointer-events-auto hidden max-h-[84vh] w-[300px] flex-col overflow-hidden lg:flex lg:w-[330px]">
+          <div className="panel-scroll flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+            <div className="flex items-center gap-3 border-b-2 border-[#120a0c] pb-3">
+              <div
+                className="flex h-14 w-14 shrink-0 items-center justify-center border-[3px] border-[#120a0c]"
+                style={{ backgroundColor: `${selectedChar.color}28`, color: selectedChar.color }}
+              >
+                <WeaponIcon id={selectedChar.startingWeapon} className="h-7 w-7" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-display px-text-stroke-sm truncate text-base font-bold text-white">
+                  {selectedChar.name}
+                </h2>
+                <div className="text-xs font-bold" style={{ color: selectedChar.color }}>
+                  {selectedChar.role}
+                </div>
+                <div className="mt-0.5 text-[10px] font-bold text-white/60">
+                  {charUnlocked ? 'Ready for battle' : `Locked · ${selectedChar.unlockCost}g`}
+                </div>
+              </div>
+            </div>
+
+            <p className="text-xs leading-relaxed text-white/85">{selectedChar.description}</p>
+
+            <div className="flex items-center gap-2.5 border-2 border-[#120a0c] bg-[#1b1114] p-2">
+              <div className="relative h-12 w-16 shrink-0 overflow-hidden border-2 border-[#120a0c] bg-[#0b0d10]">
+                <WeaponArtwork
+                  id={selectedChar.startingWeapon}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="font-display text-xs font-bold" style={{ color: startingWeapon.color }}>
+                  {startingWeapon.name}
+                </div>
+                <div className="mt-0.5 text-[10px] leading-snug text-white/75">
+                  {startingWeapon.description}
+                </div>
+              </div>
+            </div>
+
+            <div className="border-2 border-[#120a0c] bg-[#1b1114] px-3 py-2">
+              <div className="text-[10px] font-bold uppercase tracking-wide text-[#d9a441]">
+                Passive
+              </div>
+              <div className="text-xs font-bold text-white">{selectedChar.passiveLabel}</div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5 text-center">
+              {[
+                ['HP', String(selectedChar.stats.maxHp)],
+                ['DMG', String(startingWeapon.baseDamage)],
+                ['SPD', selectedChar.stats.moveSpeed.toFixed(1)],
+                ['CD', `${startingWeapon.baseCooldown.toFixed(1)}s`],
+              ].map(([k, v]) => (
+                <div key={k} className="border-2 border-[#120a0c] bg-[#1b1114] py-1.5">
+                  <div className="text-[9px] font-bold text-white/55">{k}</div>
+                  <div className="font-mono-num text-xs font-bold text-white">{v}</div>
+                </div>
+              ))}
+            </div>
+
+            {exclusiveWeapons.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase text-[#d9a441]">Exclusive:</span>
+                {exclusiveWeapons.map((ew) => (
+                  <span
+                    key={ew.id}
+                    style={{ borderColor: ew.color, color: ew.color }}
+                    className="flex items-center gap-1 border-2 bg-[#12161b] px-1.5 py-0.5 text-[10px] font-bold"
+                  >
+                    <WeaponIcon id={ew.id} className="h-3 w-3" />
+                    {ew.name}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

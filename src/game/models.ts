@@ -1,7 +1,7 @@
-import { attachSkeleton } from './worldModels';
 import * as THREE from 'three';
 import { getArmorTexture, getClothTexture, getFaceTexture } from './charTextures';
 import { attachHeroModel } from './heroModels';
+import { buildDistinctEnemyModel } from './enemyModels';
 import { applyFresnelRim } from './graphics';
 import { BOSSES, ENEMY_ARCHETYPES } from './data';
 import { BossId, CharacterDef, EnemyType, MapId } from './types';
@@ -48,7 +48,6 @@ export interface PlayerRig {
   cloak: THREE.Object3D;
   weaponPivot: THREE.Group;
   flashMaterials: THREE.MeshStandardMaterial[];
-  shieldMesh: THREE.Mesh;
   leftArm?: THREE.Object3D;
   rightArm?: THREE.Object3D;
   wings?: THREE.Object3D;
@@ -198,7 +197,7 @@ export function buildPlayerModel(charDef: CharacterDef): PlayerRig {
 
   const isHeavy = charDef.id === 'berserker';
   const isWitch = charDef.id === 'arcanist';
-  const isValk = charDef.id === 'frostwarden';
+  const isValk = charDef.id === 'grim_reaper';
   const isDrac = charDef.id === 'pyromancer';
   const isEng = charDef.id === 'engineer';
   const isHunter = charDef.id === 'wanderer';
@@ -720,19 +719,6 @@ export function buildPlayerModel(charDef: CharacterDef): PlayerRig {
 
   const flashMaterials = [armorMat, cloakMat, trimMat, leatherMat];
 
-  const shieldMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(1.18, 18, 14),
-    new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
-      transparent: true,
-      opacity: 0.22,
-      wireframe: true,
-    })
-  );
-  shieldMesh.position.y = 0.98;
-  shieldMesh.visible = false;
-  group.add(shieldMesh);
-
   const rig: PlayerRig = {
     group,
     body,
@@ -741,7 +727,6 @@ export function buildPlayerModel(charDef: CharacterDef): PlayerRig {
     cloak,
     weaponPivot,
     flashMaterials,
-    shieldMesh,
     leftArm: leftArmRig.pivot,
     rightArm: rightArmRig.pivot,
     wings,
@@ -811,7 +796,7 @@ function addSpiderLeg(
 function buildBaseEnemyModel(type: EnemyType): EnemyMeshBundle {
   const r = __enemy(type);
   applyFresnelRim(r.mainMat, ENEMY_ARCHETYPES[type].colorHex, 0.34, 3.3);
-  attachSkeleton(r, type); return r;
+  return r;
 }
 
 function __enemy(type: EnemyType): EnemyMeshBundle {
@@ -1395,28 +1380,7 @@ function __enemy(type: EnemyType): EnemyMeshBundle {
  * mechanical engines, rotating astrolabe rings, mandibles, and glowing cores.
  */
 export function buildBossModel(bossId: BossId): EnemyMeshBundle {
-  if (bossId !== 'pale_mother' && bossId !== 'hollow_hunter') return buildBaseBossModel(bossId);
-  const mother = bossId === 'pale_mother';
-  const bundle = buildBaseBossModel(mother ? 'elder_bramble' : 'void_overlord');
-  bundle.body.scale.multiply(new THREE.Vector3(...((mother ? [1.35, 0.8, 1.35] : [0.65, 1.3, 0.65]) as [number, number, number])));
-  bundle.baseColor = mother ? 0xbfb8a8 : 0x3a0d12;
-  bundle.mainMat.color.setHex(bundle.baseColor);
-  const wash = new THREE.Color(mother ? 0xe8e2d0 : 0x3a0d12);
-  bundle.body.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
-    if (mesh.material === bundle.mainMat || !mat.color) return;
-    mat.color.lerp(wash, 0.75);
-    mesh.material = mat;
-  });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: mother ? 0xbef264 : 0xff2a2a });
-  for (let i = 0; i < (mother ? 9 : 4); i++) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), eyeMat);
-    eye.position.set(((i % 3) - 1) * 0.45, 2.4 + Math.floor(i / 3) * 0.45, 1.3);
-    bundle.body.add(eye);
-  }
-  return bundle;
+  return buildBaseBossModel(bossId);
 }
 
 function buildBaseBossModel(bossId: BossId): EnemyMeshBundle {
@@ -1622,6 +1586,241 @@ function buildBaseBossModel(bossId: BossId): EnemyMeshBundle {
     frostRing.position.y = 0.55;
     body.add(frostRing);
     spinParts.push({ obj: frostRing, axis: 'z', speed: 1.4 });
+  } else if (bossId === 'pale_mother') {
+    // The Pale Mother, Brood Queen of the Barrows: wide bone-ribbed brood dome, 6 spider legs,
+    // 4 pulsing lime egg sacs, hunched corpse-matriarch torso, and horned veiled crown.
+    const broodAbdomen = new THREE.Mesh(new THREE.SphereGeometry(2.05, 14, 10), mainMat);
+    broodAbdomen.scale.set(1.22, 0.78, 1.35);
+    broodAbdomen.position.set(0, 1.78, -0.55);
+    broodAbdomen.castShadow = true;
+    body.add(broodAbdomen);
+
+    const broodCore = new THREE.Mesh(new THREE.SphereGeometry(1.38, 10, 8), accentMat);
+    broodCore.scale.set(1.15, 0.62, 1.25);
+    broodCore.position.set(0, 1.98, -0.55);
+    body.add(broodCore);
+    bobParts.push({ obj: broodCore, baseY: 1.98, amp: 0.14, speed: 3.2, phase: 0 });
+
+    // Arching pale bone ribs cradling the swollen brood sac
+    for (let i = -1; i <= 1; i++) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(2.05 - Math.abs(i) * 0.22, 0.16, 6, 16, Math.PI * 1.1), boneMat);
+      rib.position.set(0, 1.72, -0.55 + i * 0.92);
+      rib.rotation.z = -Math.PI * 0.05;
+      rib.castShadow = true;
+      body.add(rib);
+    }
+
+    // 4 bulging bobbing egg sacs erupting from rear carapace
+    const sacSpecs: Array<[number, number, number, number]> = [
+      [-1.05, 2.95, -1.15, 0.68],
+      [1.05, 2.95, -1.15, 0.68],
+      [0, 3.25, -1.75, 0.78],
+      [0, 2.45, -2.55, 0.62],
+    ];
+    sacSpecs.forEach(([sx, sy, sz, sr], idx) => {
+      const sac = new THREE.Mesh(new THREE.SphereGeometry(sr, 9, 7), accentMat);
+      sac.position.set(sx, sy, sz);
+      body.add(sac);
+      bobParts.push({ obj: sac, baseY: sy, amp: 0.16, speed: 3.8 + idx * 0.5, phase: idx * 1.3 });
+    });
+
+    // 6 heavy articulated bone-chitin crab legs supporting the dome
+    for (let side = -1; side <= 1; side += 2) {
+      const zOffsets = [0.65, -0.45, -1.55];
+      const yaws = [side * 0.42, 0, -side * 0.48];
+      zOffsets.forEach((zo, idx) => {
+        const legPivot = new THREE.Group();
+        legPivot.position.set(side * 1.95, 1.55, zo);
+        legPivot.rotation.y = yaws[idx];
+        const femur = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.28, 0.28), boneMat);
+        femur.position.set(side * 0.72, 0.48, 0);
+        femur.rotation.z = side * 0.52;
+        femur.castShadow = true;
+        const knee = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), darkMat);
+        knee.position.set(side * 1.38, 0.85, 0);
+        const tibia = new THREE.Mesh(new THREE.ConeGeometry(0.2, 2.35, 5), mainMat);
+        tibia.position.set(side * 1.82, -0.25, 0);
+        tibia.rotation.z = Math.PI + side * 0.34;
+        tibia.castShadow = true;
+        legPivot.add(femur, knee, tibia);
+        body.add(legPivot);
+        flapParts.push({
+          obj: legPivot,
+          axis: 'z',
+          base: 0,
+          amp: 0.08,
+          speed: 3.6,
+          phase: idx * 1.2 + (side > 0 ? 0 : Math.PI),
+        });
+      });
+    }
+
+    // Hunched pale corpse-matriarch upper torso rising from the front of the dome
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 1.18, 2.25, 9), mainMat);
+    torso.position.set(0, 3.25, 0.92);
+    torso.rotation.x = 0.28;
+    torso.castShadow = true;
+    body.add(torso);
+    const mantle = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.65, 1.15), darkMat);
+    mantle.position.set(0, 4.1, 0.86);
+    mantle.rotation.x = 0.22;
+    body.add(mantle);
+
+    // Veiled horned barrow crown + hollow visage with recessed lime eye cluster
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 8), boneMat);
+    head.position.set(0, 4.88, 1.18);
+    head.castShadow = true;
+    body.add(head);
+    const veil = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.92, 1.45, 7, 1, true), mainMat);
+    veil.position.set(0, 4.65, 0.96);
+    veil.rotation.x = -0.22;
+    body.add(veil);
+    for (let i = -2; i <= 2; i++) {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.14, i === 0 ? 1.55 : 1.05, 5), boneMat);
+      horn.position.set(i * 0.34, 5.75 - Math.abs(i) * 0.14, 1.02 - Math.abs(i) * 0.08);
+      horn.rotation.z = -i * 0.32;
+      horn.rotation.x = -0.18;
+      body.add(horn);
+    }
+    const eyeOffsets: Array<[number, number, number, number]> = [
+      [-0.24, 4.96, 1.82, 0.12],
+      [0.24, 4.96, 1.82, 0.12],
+      [0, 5.14, 1.86, 0.1],
+      [-0.4, 4.82, 1.72, 0.08],
+      [0.4, 4.82, 1.72, 0.08],
+    ];
+    for (const [ex, ey, ez, er] of eyeOffsets) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(er, 6, 6), accentMat);
+      eye.position.set(ex, ey, ez);
+      body.add(eye);
+    }
+
+    // Long cradling arms + swinging glowing spore-censers
+    for (let side = -1; side <= 1; side += 2) {
+      const arm = new THREE.Group();
+      arm.position.set(side * 1.18, 3.92, 0.98);
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 1.95, 7), mainMat);
+      upper.position.set(side * 0.25, -0.82, 0.45);
+      upper.rotation.x = -0.58;
+      upper.rotation.z = side * 0.18;
+      upper.castShadow = true;
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.95, 5), boneMat);
+      claw.position.set(side * 0.42, -1.62, 1.25);
+      claw.rotation.x = Math.PI * 0.62;
+      const censer = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), accentMat);
+      censer.position.set(side * 0.56, -2.05, 0.72);
+      arm.add(upper, claw, censer);
+      body.add(arm);
+      flapParts.push({ obj: arm, axis: 'x', base: 0, amp: 0.14, speed: 2.2, phase: side > 0 ? 0 : Math.PI });
+    }
+  } else if (bossId === 'hollow_hunter') {
+    // The Hollow Hunter: towering razor-thin apex stalker with arched spine, eyeless cracked bone mask,
+    // reverse-jointed twin crimson scythe arms, tattered cloak ribbons, and floating crescent halo.
+    for (let side = -1; side <= 1; side += 2) {
+      const hip = new THREE.Group();
+      hip.position.set(side * 0.68, 2.55, -0.15);
+      const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.65, 0.34), darkMat);
+      thigh.position.set(0, -0.68, 0.32);
+      thigh.rotation.x = -0.45;
+      thigh.castShadow = true;
+      const shin = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.75, 5), mainMat);
+      shin.position.set(0, -1.72, 0.18);
+      shin.rotation.x = Math.PI - 0.38;
+      shin.castShadow = true;
+      const talon = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.72, 4), boneMat);
+      talon.position.set(0, -2.42, 0.58);
+      talon.rotation.x = Math.PI * 0.52;
+      hip.add(thigh, shin, talon);
+      body.add(hip);
+    }
+
+    // Hollow arched ribcage framing a violently spinning crimson predator-heart
+    const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 3.15, 7), mainMat);
+    spine.position.set(0, 3.92, -0.48);
+    spine.rotation.x = 0.34;
+    spine.castShadow = true;
+    body.add(spine);
+
+    for (let r = 0; r < 4; r++) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(0.76 - r * 0.06, 0.085, 5, 12, Math.PI * 1.45), boneMat);
+      rib.position.set(0, 3.2 + r * 0.44, 0.02 + r * 0.08);
+      rib.rotation.x = Math.PI * 0.46;
+      rib.rotation.z = Math.PI * 0.78;
+      body.add(rib);
+    }
+
+    const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), accentMat);
+    heart.position.set(0, 3.95, 0.34);
+    body.add(heart);
+    spinParts.push({ obj: heart, axis: 'y', speed: 4.0 });
+
+    // Tattered dark-crimson hunting mantle & trailing shadow cloak ribbons
+    const mantle = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.62, 0.78), darkMat);
+    mantle.position.set(0, 4.92, -0.05);
+    mantle.rotation.x = 0.25;
+    mantle.castShadow = true;
+    body.add(mantle);
+    for (let i = -2; i <= 2; i++) {
+      const ribbon = new THREE.Mesh(
+        new THREE.ConeGeometry(0.32, 3.2 - Math.abs(i) * 0.35, 4),
+        i % 2 === 0 ? mainMat : darkMat
+      );
+      ribbon.position.set(i * 0.42, 3.25, -0.78 - Math.abs(i) * 0.14);
+      ribbon.rotation.x = Math.PI - 0.22;
+      body.add(ribbon);
+      flapParts.push({ obj: ribbon, axis: 'x', base: Math.PI - 0.22, amp: 0.14, speed: 3.4, phase: i * 0.9 });
+    }
+
+    // Elongated eyeless cracked bone hunter mask split by a glowing crimson fissure + scythe-horns
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.38, 0.66), boneMat);
+    head.position.set(0, 5.75, 0.56);
+    head.rotation.x = 0.22;
+    head.castShadow = true;
+    body.add(head);
+    const fissure = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.16, 0.12), accentMat);
+    fissure.position.set(0, 5.72, 0.92);
+    fissure.rotation.x = 0.22;
+    body.add(fissure);
+    for (let side = -1; side <= 1; side += 2) {
+      const hornA = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.85, 5), darkMat);
+      hornA.position.set(side * 0.55, 6.48, 0.02);
+      hornA.rotation.x = -0.78;
+      hornA.rotation.z = -side * 0.38;
+      const hornTip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 1.45, 4), accentMat);
+      hornTip.position.set(side * 0.92, 6.95, -0.82);
+      hornTip.rotation.x = -1.25;
+      hornTip.rotation.z = -side * 0.22;
+      body.add(hornA, hornTip);
+
+      // Massive reverse-jointed reaper arms ending in twin curved crimson scythes
+      const arm = new THREE.Group();
+      arm.position.set(side * 1.12, 4.78, 0.08);
+      const pauldron = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), mainMat);
+      const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.15, 0.24), darkMat);
+      upperArm.position.set(side * 0.28, -0.78, 0.42);
+      upperArm.rotation.x = -0.62;
+      upperArm.rotation.z = side * 0.2;
+      upperArm.castShadow = true;
+      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 2.05, 6), mainMat);
+      forearm.position.set(side * 0.48, -1.78, 1.28);
+      forearm.rotation.x = Math.PI * 0.42;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.46, 2.85), steelMat);
+      blade.position.set(side * 0.48, -1.96, 2.68);
+      blade.rotation.x = 0.26;
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 2.95), accentMat);
+      edge.position.set(side * 0.48, -2.18, 2.72);
+      edge.rotation.x = 0.26;
+      arm.add(pauldron, upperArm, forearm, blade, edge);
+      body.add(arm);
+      flapParts.push({ obj: arm, axis: 'x', base: 0, amp: 0.16, speed: 3.1, phase: side > 0 ? 0 : Math.PI });
+    }
+
+    // Floating jagged crimson crescent halo orbiting behind hunchback
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.12, 6, 20, Math.PI * 1.4), accentMat);
+    halo.position.set(0, 5.25, -0.92);
+    halo.rotation.z = Math.PI * 0.8;
+    body.add(halo);
+    spinParts.push({ obj: halo, axis: 'z', speed: 1.45 });
   } else {
     // Anubis, Outer Gatekeeper: towering jackal-headed god with gold usekh collar, solar disk & crook scepter
     const goldMat = makeSmoothMat(0xd8b468, 0.24, 0.86, 0x997028, 0.3);
@@ -2131,37 +2330,6 @@ export function buildArtifactModel(
 }
 
 
-// Horror variants: reshaped base bodies with their own tint, glowing eyes and spines
-const VARIANTS = {
-  stalker: { base: 'assassin', scale: [0.8, 1.45, 0.8], tint: 0xd9d4cc, eye: 0xff2a2a, spines: 0 },
-  lurker: { base: 'swarmer', scale: [1.7, 0.65, 2.1], tint: 0x3f4a2f, eye: 0xbef264, spines: 5 },
-  howler: { base: 'spitter', scale: [0.85, 1.35, 0.85], tint: 0x4a1f2e, eye: 0xfb7185, spines: 3 },
-  juggernaut: { base: 'brute', scale: [1.4, 1.2, 1.4], tint: 0x5b2a2a, eye: 0xf97316, spines: 7 },
-  weaver: { base: 'flyer', scale: [1.3, 0.8, 1.3], tint: 0x1e1b2e, eye: 0xa855f7, spines: 4 },
-} as const;
-
-export function buildEnemyModel(type: Parameters<typeof buildBaseEnemyModel>[0]): ReturnType<typeof buildBaseEnemyModel> {
-  if (!(type in VARIANTS)) return buildBaseEnemyModel(type);
-  const v = VARIANTS[type as keyof typeof VARIANTS];
-  const bundle = buildBaseEnemyModel(v.base);
-  bundle.body.scale.multiply(new THREE.Vector3(...v.scale));
-  bundle.baseColor = v.tint;
-  bundle.body.userData.tint = v.tint;
-  bundle.mainMat.color.setHex(v.tint);
-  const eyeMat = new THREE.MeshBasicMaterial({ color: v.eye });
-  for (const side of [-0.16, 0.16]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), eyeMat);
-    eye.position.set(side, 1.25, 0.48);
-    eye.userData.keep = true;
-    bundle.body.add(eye);
-  }
-  const boneMat = new THREE.MeshLambertMaterial({ color: 0xcfc6b0 });
-  for (let i = 0; i < v.spines; i++) {
-    const spine = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.55, 5), boneMat);
-    spine.position.set((i % 2 ? 0.18 : -0.18), 1.35 - i * 0.08, -0.2 - i * 0.07);
-    spine.rotation.x = -0.7;
-    spine.userData.keep = true;
-    bundle.body.add(spine);
-  }
-  return bundle;
+export function buildEnemyModel(type: EnemyType): EnemyMeshBundle {
+  return buildDistinctEnemyModel(type);
 }

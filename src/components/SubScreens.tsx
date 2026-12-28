@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -32,9 +32,18 @@ import {
   WEAPONS,
 } from '../game/data';
 import { isCrazyGamesAvailable } from '../game/crazygames';
+import { renderBossPortrait, renderEnemyPortrait } from '../game/enemyArtRenderer';
 import {
+  ENEMY_ROLE_COLORS,
+  ENEMY_ROLE_ORDER,
+  ENEMY_ROLES,
+  EnemyRole,
+} from '../game/enemyModels';
+import {
+  BossId,
   CharacterId,
   DifficultyId,
+  EnemyType,
   GameModeId,
   GraphicsQuality,
   MapId,
@@ -434,8 +443,99 @@ export function AchievementsPanel({ save, onClose }: { save: SaveData; onClose: 
   );
 }
 
+function EnemyPortrait({ type, seen }: { type: EnemyType; seen: boolean }) {
+  const [src, setSrc] = useState<string>('');
+  useEffect(() => {
+    let active = true;
+    const id = window.requestAnimationFrame(() => {
+      if (!active) return;
+      setSrc(renderEnemyPortrait(type, !seen));
+    });
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(id);
+    };
+  }, [type, seen]);
+
+  if (!src) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-black/50 text-xs font-semibold text-white/30">
+        {seen ? 'Rendering...' : '?'}
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={seen ? type : 'Unseen enemy silhouette'}
+      className="h-full w-full object-cover"
+      draggable={false}
+    />
+  );
+}
+
+const BOSS_SIGNATURES: Record<BossId, string> = {
+  elder_bramble: 'Antlered Bone-Wave · Multi-lane slam surge',
+  cinder_colossus: 'Meteor Shower · Staggered magma ring bombardment',
+  glacial_leviathan: 'Shattering Frost Cross · Rotating ice lines & arc volley',
+  pale_mother: 'Ring of Rot & Brood Birth · Grave Crawlers & rot halo',
+  hollow_hunter: 'Backstab Blink · Arena-clamped ambush & crimson fan',
+  void_overlord: 'Rift Teleport · Counter-rotating dual void spiral',
+};
+
+function BossPortrait({ bossId, seen }: { bossId: BossId; seen: boolean }) {
+  const [src, setSrc] = useState<string>('');
+  useEffect(() => {
+    let active = true;
+    const id = window.requestAnimationFrame(() => {
+      if (!active) return;
+      setSrc(renderBossPortrait(bossId, !seen));
+    });
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(id);
+    };
+  }, [bossId, seen]);
+
+  if (!src) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-black/50 text-sm font-semibold text-white/30">
+        {seen ? 'Rendering...' : '?'}
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={seen ? bossId : 'Undiscovered boss silhouette'}
+      className="h-full w-full object-cover"
+      draggable={false}
+    />
+  );
+}
+
 export function BestiaryPanel({ save, onClose }: { save: SaveData; onClose: () => void }) {
   const [tab, setTab] = useState<'weapons' | 'enemies' | 'bosses'>('weapons');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'seen' | 'unseen'>('all');
+  const [roleFilter, setRoleFilter] = useState<'all' | EnemyRole>('all');
+
+  const enemyKillsMap = save.stats.enemyKills ?? {};
+  const bossKillsMap = save.stats.bossKills ?? {};
+  const discoveredEnemyCount = ENEMY_LIST.filter((e) => save.discoveredEnemies.includes(e.type)).length;
+  const discoveredBossCount = BOSS_LIST.filter((b) => save.discoveredBosses.includes(b.id)).length;
+  const totalTrackedKills = Object.values(enemyKillsMap).reduce((sum, n) => sum + (n || 0), 0);
+  const totalBossSlain = Math.max(
+    save.stats.bossesDefeated,
+    Object.values(bossKillsMap).reduce((sum, n) => sum + (n || 0), 0)
+  );
+  const filteredEnemies = ENEMY_LIST.filter((e) => {
+    const seen = save.discoveredEnemies.includes(e.type);
+    if (statusFilter === 'seen' && !seen) return false;
+    if (statusFilter === 'unseen' && seen) return false;
+    if (roleFilter !== 'all' && ENEMY_ROLES[e.type] !== roleFilter) return false;
+    return true;
+  });
+
   return (
     <PanelShell title="Bestiary & Arsenal" onClose={onClose}>
       <div className="mb-5 flex gap-2 border-b border-white/10 pb-3">
@@ -513,45 +613,200 @@ export function BestiaryPanel({ save, onClose }: { save: SaveData; onClose: () =
       )}
 
       {tab === 'enemies' && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {ENEMY_LIST.map((e) => {
-            const seen = save.discoveredEnemies.includes(e.type);
-            return (
-              <div key={e.type} className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-display text-base font-bold text-white">{e.name}</span>
-                  <span className="text-xs text-white/50">{seen ? 'Encountered' : 'Unseen'}</span>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <div className="flex items-center gap-4 text-xs">
+              <span className="font-mono-num font-bold text-white">
+                {discoveredEnemyCount} / {ENEMY_LIST.length}{' '}
+                <span className="font-sans font-normal text-white/55">Discovered</span>
+              </span>
+              <span className="font-mono-num font-bold text-[#fbbf24]">
+                {totalTrackedKills.toLocaleString()}{' '}
+                <span className="font-sans font-normal text-white/55">Slain</span>
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['all', 'seen', 'unseen'] as const).map((st) => (
+                <button
+                  key={st}
+                  onClick={() => setStatusFilter(st)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold capitalize transition ${
+                    statusFilter === st
+                      ? 'bg-[#c98a2e] text-[#111]'
+                      : 'border border-white/10 bg-black/35 text-white/60 hover:text-white'
+                  }`}
+                >
+                  {st === 'seen' ? 'Discovered' : st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              onClick={() => setRoleFilter('all')}
+              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                roleFilter === 'all'
+                  ? 'bg-white/20 text-white'
+                  : 'border border-white/10 bg-black/30 text-white/55 hover:text-white'
+              }`}
+            >
+              All Roles
+            </button>
+            {ENEMY_ROLE_ORDER.map((role) => {
+              const active = roleFilter === role;
+              const col = ENEMY_ROLE_COLORS[role];
+              return (
+                <button
+                  key={role}
+                  onClick={() => setRoleFilter(role)}
+                  className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    active ? 'text-white' : 'border-white/10 bg-black/30 text-white/55 hover:text-white'
+                  }`}
+                  style={
+                    active
+                      ? { borderColor: col, backgroundColor: `${col}26`, color: col }
+                      : undefined
+                  }
+                >
+                  {role}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredEnemies.map((e) => {
+              const seen = save.discoveredEnemies.includes(e.type);
+              const role = ENEMY_ROLES[e.type];
+              const roleColor = ENEMY_ROLE_COLORS[role];
+              const kills = enemyKillsMap[e.type] ?? 0;
+              return (
+                <div
+                  key={e.type}
+                  className={`overflow-hidden rounded-xl border bg-white/[0.03] transition ${
+                    seen ? 'border-white/12' : 'border-white/8 opacity-90'
+                  }`}
+                >
+                  <div className="relative h-32 w-full overflow-hidden border-b border-white/10 bg-[#080b10]">
+                    <EnemyPortrait type={e.type} seen={seen} />
+                    <span
+                      className="absolute top-2 left-2 rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                      style={{
+                        borderColor: `${roleColor}66`,
+                        backgroundColor: 'rgba(8,11,16,0.82)',
+                        color: roleColor,
+                      }}
+                    >
+                      {role}
+                    </span>
+                    <span className="absolute top-2 right-2 rounded border border-white/15 bg-[#080b10]/85 px-1.5 py-0.5 text-[10px] font-semibold text-white/70">
+                      {seen ? 'Encountered' : 'Unseen'}
+                    </span>
+                    {seen && (
+                      <span className="font-mono-num absolute right-2 bottom-2 rounded border border-[#fbbf24]/35 bg-[#080b10]/85 px-1.5 py-0.5 text-[10px] font-bold text-[#fbbf24]">
+                        {kills.toLocaleString()} Slain
+                      </span>
+                    )}
+                  </div>
+                  <div className="p-3.5">
+                    <div className="font-display text-sm font-bold text-white">
+                      {seen ? e.name : 'Undiscovered'}
+                    </div>
+                    <p className="mt-1 min-h-[2.2rem] text-xs leading-relaxed text-white/65">
+                      {seen ? e.description : 'Encounter this creature in battle to reveal its entry.'}
+                    </p>
+                    <div className="font-mono-num mt-2 flex flex-wrap gap-x-2.5 gap-y-0.5 border-t border-white/10 pt-2 text-[11px] text-white/55">
+                      <span>HP {seen ? e.baseHp : '—'}</span>
+                      <span>SPD {seen ? e.speed : '—'}</span>
+                      <span>DMG {seen ? e.damage : '—'}</span>
+                      <span>XP {seen ? e.xp : '—'}</span>
+                      <span>{seen ? `${e.gold}g` : '—'}</span>
+                    </div>
+                  </div>
                 </div>
-                <p className="mt-1 text-xs text-white/70">{e.description}</p>
-                <div className="font-mono-num mt-2 text-[11px] text-white/55">
-                  HP {e.baseHp} · Speed {e.speed} · DMG {e.damage}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+
+          {filteredEnemies.length === 0 && (
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-8 text-center text-xs text-white/50">
+              No creatures match the selected filters.
+            </div>
+          )}
         </div>
       )}
 
       {tab === 'bosses' && (
-        <div className="grid grid-cols-1 gap-3">
-          {BOSS_LIST.map((b) => {
-            const seen = save.discoveredBosses.includes(b.id);
-            return (
-              <div key={b.id} className="rounded-xl border border-[#f43f5e]/30 bg-[#f43f5e]/8 p-5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="font-display text-lg font-bold text-white">{b.name}</span>
-                    <span className="ml-2 text-xs text-[#fda4af]">{b.title}</span>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f43f5e]/25 bg-[#f43f5e]/[0.06] px-4 py-3 text-xs">
+            <div className="flex items-center gap-4">
+              <span className="font-mono-num font-bold text-white">
+                {discoveredBossCount} / {BOSS_LIST.length}{' '}
+                <span className="font-sans font-normal text-white/60">Discovered</span>
+              </span>
+              <span className="font-mono-num font-bold text-[#fda4af]">
+                {totalBossSlain.toLocaleString()}{' '}
+                <span className="font-sans font-normal text-white/60">Defeated</span>
+              </span>
+            </div>
+            <span className="text-[11px] text-white/50">
+              All bosses enrage at 50% HP with intensified patterns
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {BOSS_LIST.map((b) => {
+              const seen = save.discoveredBosses.includes(b.id);
+              const kills = bossKillsMap[b.id] ?? 0;
+              return (
+                <div
+                  key={b.id}
+                  className={`overflow-hidden rounded-xl border bg-[#f43f5e]/[0.05] transition ${
+                    seen ? 'border-[#f43f5e]/35' : 'border-white/10 opacity-90'
+                  }`}
+                >
+                  <div className="relative h-44 w-full overflow-hidden border-b border-white/10 bg-[#080b10]">
+                    <BossPortrait bossId={b.id} seen={seen} />
+                    <span className="absolute top-2.5 left-2.5 rounded border border-white/15 bg-[#080b10]/85 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/80">
+                      {MAPS[b.mapId].name}
+                    </span>
+                    <span className="absolute top-2.5 right-2.5 rounded border border-[#f43f5e]/40 bg-[#080b10]/85 px-2 py-0.5 text-[10px] font-semibold text-[#fda4af]">
+                      {seen ? 'Encountered' : 'Undiscovered'}
+                    </span>
+                    {seen && (
+                      <span className="font-mono-num absolute right-2.5 bottom-2.5 rounded border border-[#fbbf24]/35 bg-[#080b10]/85 px-2 py-0.5 text-[10px] font-bold text-[#fbbf24]">
+                        {kills.toLocaleString()} Defeated
+                      </span>
+                    )}
                   </div>
-                  <span className="text-xs text-white/60">{seen ? 'Encountered' : 'Undiscovered'}</span>
+                  <div className="p-4">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="font-display text-lg font-bold text-white">
+                        {seen ? b.name : 'Undiscovered Boss'}
+                      </span>
+                      {seen && <span className="text-xs text-[#fda4af]">{b.title}</span>}
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-white/70">
+                      {seen ? b.description : 'Face this apex threat in battle to unseal its record.'}
+                    </p>
+                    {seen && (
+                      <div className="mt-2 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[11px] text-[#fde68a]">
+                        {BOSS_SIGNATURES[b.id]}
+                      </div>
+                    )}
+                    <div className="font-mono-num mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-white/10 pt-2 text-[11px] text-white/55">
+                      <span>HP {seen ? b.baseHp.toLocaleString() : '—'}</span>
+                      <span>SPD {seen ? b.speed : '—'}</span>
+                      <span>DMG {seen ? b.damage : '—'}</span>
+                      <span>XP {seen ? b.xp : '—'}</span>
+                      <span>{seen ? `${b.gold}g` : '—'}</span>
+                    </div>
+                  </div>
                 </div>
-                <p className="mt-2 text-sm text-white/75">{b.description}</p>
-                <div className="font-mono-num mt-2 text-xs text-white/55">
-                  Biome: {MAPS[b.mapId].name} · Base HP {b.baseHp}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
     </PanelShell>

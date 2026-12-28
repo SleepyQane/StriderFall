@@ -3,17 +3,121 @@ import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { PlayerRig } from './models';
 import { applyFresnelRim, applyPixelFiltering, tuneActorMaterialRoughness } from './graphics';
+import { applyHeroSilhouette } from './heroSilhouettes';
 
-// KayKit Adventurers (CC0). gear lists the only optional meshes each hero shows.
-const HEROES: Record<string, { file: string; gear: string[]; tint: number; attack: string }> = {
-  wanderer: { file: 'Rogue_Hooded', gear: ['Rogue_Cape', '2H_Crossbow'], tint: 0x6f6258, attack: '2H_Ranged_Shoot' },
-  berserker: { file: 'Barbarian', gear: ['Barbarian_Cape', 'Barbarian_Hat', '2H_Axe'], tint: 0x8a6a62, attack: '2H_Melee_Attack_Chop' },
-  arcanist: { file: 'Mage', gear: ['Mage_Cape', 'Mage_Hat', '2H_Staff'], tint: 0x6d5a85, attack: 'Spellcast_Shoot' },
-  engineer: { file: 'Rogue', gear: ['1H_Crossbow'], tint: 0x5d7a70, attack: '1H_Ranged_Shoot' },
-  frostwarden: { file: 'Knight', gear: ['Knight_Cape', '2H_Sword'], tint: 0x71879c, attack: '2H_Melee_Attack_Spin' },
-  pyromancer: { file: 'Mage', gear: ['Mage_Cape', '1H_Wand'], tint: 0x8c3f3f, attack: 'Spellcast_Shoot' },
+interface HeroModelConfig {
+  file: string;
+  gear: string[];
+  tint: number;
+  rimHex: number;
+  idle: string;
+  idleSpeed: number;
+  run: string;
+  runSpeed: number;
+  attack: string;
+  attackSpeed: number;
+}
+
+// KayKit Adventurers & Skeletons (CC0) as rigged bases + custom per-hero silhouettes, weapons & unique clip sets.
+const HEROES: Record<string, HeroModelConfig> = {
+  wanderer: {
+    file: 'Rogue',
+    gear: [],
+    tint: 0x6b6158,
+    rimHex: 0xb89660,
+    idle: '2H_Ranged_Aiming',
+    idleSpeed: 0.9,
+    run: 'Running_B',
+    runSpeed: 1.12,
+    attack: '2H_Ranged_Shoot',
+    attackSpeed: 1.18,
+  },
+  berserker: {
+    file: 'Barbarian',
+    gear: [],
+    tint: 0x8e695c,
+    rimHex: 0x38bdf8,
+    idle: '2H_Melee_Idle',
+    idleSpeed: 0.88,
+    run: 'Walking_C',
+    runSpeed: 1.58,
+    attack: '2H_Melee_Attack_Chop',
+    attackSpeed: 1.15,
+  },
+  arcanist: {
+    file: 'Mage',
+    gear: [],
+    tint: 0x5c4b70,
+    rimHex: 0xa871e8,
+    idle: 'Spellcast_Raise',
+    idleSpeed: 0.75,
+    run: 'Walking_A',
+    runSpeed: 1.45,
+    attack: 'Spellcast_Long',
+    attackSpeed: 1.22,
+  },
+  engineer: {
+    file: 'Rogue',
+    gear: [],
+    tint: 0x506e64,
+    rimHex: 0x3ad68a,
+    idle: 'Block',
+    idleSpeed: 0.8,
+    run: 'Walking_B',
+    runSpeed: 1.5,
+    attack: '1H_Ranged_Shoot',
+    attackSpeed: 1.25,
+  },
+  pyromancer: {
+    file: 'Knight',
+    gear: [],
+    tint: 0x4b444f,
+    rimHex: 0xa82838,
+    idle: 'Spellcasting',
+    idleSpeed: 0.7,
+    run: 'Walking_A',
+    runSpeed: 1.55,
+    attack: 'Spellcast_Shoot',
+    attackSpeed: 1.22,
+  },
+  plague_doctor: {
+    file: 'Rogue',
+    gear: [],
+    tint: 0x48544e,
+    rimHex: 0x4ade80,
+    idle: 'Unarmed_Idle',
+    idleSpeed: 0.85,
+    run: 'Walking_C',
+    runSpeed: 1.48,
+    attack: 'Throw',
+    attackSpeed: 1.22,
+  },
+  grim_reaper: {
+    file: 'Skeleton_Mage',
+    gear: [],
+    tint: 0x8d9aa6,
+    rimHex: 0x38bdf8,
+    idle: 'Blocking',
+    idleSpeed: 0.75,
+    run: 'Running_A',
+    runSpeed: 1.12,
+    attack: '2H_Melee_Attack_Slice',
+    attackSpeed: 1.18,
+  },
+  anubis: {
+    file: 'Skeleton_Warrior',
+    gear: [],
+    tint: 0x3e4252,
+    rimHex: 0xd4a437,
+    idle: 'Idle',
+    idleSpeed: 0.88,
+    run: 'Running_B',
+    runSpeed: 1.18,
+    attack: '1H_Melee_Attack_Chop',
+    attackSpeed: 1.2,
+  },
 };
-const BODY = /_(Arm(Left|Right)|Body|Head(_Hooded)?|Leg(Left|Right))$/;
+const BODY = /_(Arm(Left|Right)|Body|Head(_Hooded)?|Skull|Jaw|Eyes|Leg(Left|Right))$/;
 
 const loader = new GLTFLoader();
 const cache = new Map<string, Promise<GLTF>>();
@@ -69,13 +173,13 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
 
   const setFallbackVisible = (visible: boolean) => {
     for (const child of rig.body.children) {
-      if (child !== rig.wings && !child.userData.isHeroGlb) {
+      if (!child.userData.isHeroGlb) {
         child.visible = visible;
       }
     }
   };
 
-  // Keep old procedural model hidden while the real GLB loads
+  // Keep old procedural model (including procedural wings) hidden while the real GLB loads
   setFallbackVisible(false);
 
   load(cfg.file).then((gltf) => {
@@ -95,9 +199,17 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
     });
     const driver = meshes.find((m) => BODY.test(m.name) && m.name.endsWith('_Body'));
-    const idleClip = THREE.AnimationClip.findByName(gltf.animations, 'Idle') ?? gltf.animations[0];
-    const runClip = THREE.AnimationClip.findByName(gltf.animations, 'Running_A') ?? idleClip;
-    const attackClip = THREE.AnimationClip.findByName(gltf.animations, cfg.attack) ?? idleClip;
+    const idleClip =
+      THREE.AnimationClip.findByName(gltf.animations, cfg.idle) ??
+      THREE.AnimationClip.findByName(gltf.animations, 'Idle') ??
+      gltf.animations[0];
+    const runClip =
+      THREE.AnimationClip.findByName(gltf.animations, cfg.run) ??
+      THREE.AnimationClip.findByName(gltf.animations, 'Running_A') ??
+      idleClip;
+    const attackClip =
+      THREE.AnimationClip.findByName(gltf.animations, cfg.attack) ??
+      idleClip;
     if (!driver || !idleClip || !runClip || !attackClip) {
       setFallbackVisible(true);
       return;
@@ -113,30 +225,43 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
       mat.color.setHex(cfg.tint);
       tuneActorMaterialRoughness(mat, mesh.name);
       applyPixelFiltering(mat);
-      // Blood-red edge light so dark heroes still read against dark maps
-      applyFresnelRim(mat, 0xc0262d, 0.55, 2.4);
+      if (mesh.name.endsWith('_Eyes')) {
+        mat.color.setHex(cfg.rimHex);
+        mat.emissive.setHex(cfg.rimHex);
+        mat.emissiveIntensity = 1.35;
+        mat.roughness = 0.2;
+      } else {
+        applyFresnelRim(mat, cfg.rimHex, 0.24, 2.85);
+      }
       mesh.material = mat;
       heroMats.push(mat);
     }
 
-    // Replace flashMaterials with the active GLB materials only
+    // Attach distinct hero silhouette (proportions, headgear, coat/wings/collar, weapon & offhand)
+    const silhouette = applyHeroSilhouette(heroId, model);
+
+    // Replace flashMaterials with the active GLB + primary silhouette materials
     rig.flashMaterials.length = 0;
     for (const mat of heroMats) rig.flashMaterials.push(mat);
+    for (const mat of silhouette.flashMaterials) rig.flashMaterials.push(mat);
 
-    // Ensure procedural meshes stay hidden
+    // Ensure procedural meshes & old wings stay hidden
     setFallbackVisible(false);
-    model.scale.setScalar(0.9);
     rig.body.add(model);
 
     const mixer = new THREE.AnimationMixer(model);
     const idle = mixer.clipAction(idleClip);
+    idle.setEffectiveTimeScale(cfg.idleSpeed);
     const run = mixer.clipAction(runClip);
+    run.setEffectiveTimeScale(cfg.runSpeed);
     const attack = mixer.clipAction(attackClip);
+    attack.setEffectiveTimeScale(cfg.attackSpeed);
     attack.setLoop(THREE.LoopOnce, 1);
     attack.clampWhenFinished = false;
 
     let current: THREE.AnimationAction = idle.play();
     let last = performance.now();
+    let elapsed = 0;
     let lastAttackSeq = rig.body.userData.attackSeq ?? 0;
     const prev = rig.group.position.clone();
 
@@ -146,8 +271,14 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
       driver.onBeforeRender = () => {};
       mixer.stopAllAction();
       mixer.uncacheRoot(model);
+      silhouette.dispose();
       for (const m of heroMats) m.dispose();
     };
+
+    // Apply initial pose once immediately so frame 0 matches proportions & ground offset
+    mixer.update(0);
+    silhouette.applyProportions();
+    silhouette.updateSecondary(0, 0, false);
 
     // Self-animates from the render hook; attacks restart immediately with zero cooldown or lock.
     driver.onBeforeRender = () => {
@@ -156,6 +287,8 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
       const dt = (now - last) / 1000;
       if (dt < 0.004) return;
       last = now;
+      const clampedDt = Math.min(dt, 0.1);
+      elapsed += clampedDt;
 
       const speed = Math.hypot(rig.group.position.x - prev.x, rig.group.position.z - prev.z) / dt;
       prev.copy(rig.group.position);
@@ -166,6 +299,7 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
         // Immediate restart on every attack signal — never gated or delayed
         attack.stop();
         attack.reset();
+        attack.setEffectiveTimeScale(cfg.attackSpeed);
         attack.setEffectiveWeight(1);
         attack.play();
         if (current !== attack) {
@@ -182,7 +316,11 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
         }
       }
 
-      mixer.update(Math.min(dt, 0.1));
+      silhouette.beforeMixerUpdate();
+      mixer.update(clampedDt);
+      silhouette.applyProportions();
+      const isAttacking = current === attack && attack.isRunning();
+      silhouette.updateSecondary(elapsed, speed, isAttacking);
     };
   }).catch((err) => {
     console.warn('Hero model failed to load', err);
@@ -191,3 +329,4 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
     }
   });
 }
+

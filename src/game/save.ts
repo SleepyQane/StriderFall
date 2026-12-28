@@ -1,5 +1,5 @@
-import { getModeUnlockStatus, MAPS } from './data';
-import { GameModeId, MapId, SaveData } from './types';
+import { CHARACTERS, getModeUnlockStatus, MAPS } from './data';
+import { CharacterId, GameModeId, MapId, SaveData } from './types';
 
 const ALL_MODES: GameModeId[] = ['classic', 'endless', 'boss_rush', 'challenge', 'daily'];
 
@@ -50,6 +50,8 @@ export function createDefaultSave(): SaveData {
       chestsOpened: 0,
       shrinesUsed: 0,
       weaponKills: {},
+      enemyKills: {},
+      bossKills: {},
       favoriteWeapon: 'Solar Spear',
     },
   };
@@ -68,6 +70,12 @@ export function loadSave(): SaveData {
       weaponKills: {
         ...(parsed.stats?.weaponKills ?? {}),
       },
+      enemyKills: {
+        ...(parsed.stats?.enemyKills ?? {}),
+      },
+      bossKills: {
+        ...(parsed.stats?.bossKills ?? {}),
+      },
     };
     const unlockedModes = ALL_MODES.filter(
       (modeId) => getModeUnlockStatus(modeId, mergedStats).unlocked
@@ -78,10 +86,15 @@ export function loadSave(): SaveData {
     const rawMap = parsed.selectedMap as MapId | undefined;
     const selectedMap: MapId = rawMap && MAPS[rawMap] ? rawMap : 'forgotten_forest';
 
+    const rawChar = parsed.selectedCharacter as CharacterId | undefined;
+    const selectedCharacter: CharacterId =
+      rawChar && CHARACTERS[rawChar] ? rawChar : 'wanderer';
+
     return {
       ...base,
       ...parsed,
       version: SAVE_VERSION,
+      selectedCharacter,
       selectedMap,
       selectedMode,
       settings: {
@@ -92,7 +105,12 @@ export function loadSave(): SaveData {
       permUpgrades: { ...(parsed.permUpgrades ?? {}) },
       unlockedCharacters:
         Array.isArray(parsed.unlockedCharacters) && parsed.unlockedCharacters.length > 0
-          ? Array.from(new Set([...base.unlockedCharacters, ...parsed.unlockedCharacters]))
+          ? Array.from(
+              new Set([
+                ...base.unlockedCharacters,
+                ...parsed.unlockedCharacters.filter((id): id is CharacterId => Boolean(CHARACTERS[id as CharacterId])),
+              ])
+            )
           : base.unlockedCharacters,
       unlockedMaps:
         Array.isArray(parsed.unlockedMaps) && parsed.unlockedMaps.length > 0

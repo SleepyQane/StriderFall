@@ -71,8 +71,10 @@ export type CharacterId =
   | 'berserker'
   | 'arcanist'
   | 'engineer'
-  | 'frostwarden'
-  | 'pyromancer';
+  | 'pyromancer'
+  | 'plague_doctor'
+  | 'grim_reaper'
+  | 'anubis';
 
 export type GameModeId = 'classic' | 'endless' | 'boss_rush' | 'challenge' | 'daily';
 
@@ -380,6 +382,8 @@ export interface GameStatsSave {
   chestsOpened: number;
   shrinesUsed: number;
   weaponKills: Record<string, number>;
+  enemyKills?: Record<string, number>;
+  bossKills?: Record<string, number>;
   favoriteWeapon: string;
 }
 
@@ -709,6 +713,25 @@ export function getTerrainPathFactor(x: number, z: number, mapId: MapId): number
     const width = mapId === 'frozen_abyss' ? 3.4 : 4.2;
     const trail = (1 - smoothstep(width * 0.45, width, perp)) * (1 - smoothstep(PLAY_RADIUS - 14, PLAY_RADIUS + 4, along));
     if (trail > p) p = trail;
+  }
+
+  // Paint readable packed paths along every runnable plateau ramp so jump routes stand out
+  const plateaus = getMapPlateaus(mapId);
+  for (let i = 0; i < plateaus.length; i++) {
+    const pl = plateaus[i];
+    const dx = x - pl.cx;
+    const dz = z - pl.cz;
+    const dirX = Math.cos(pl.rampAngle);
+    const dirZ = Math.sin(pl.rampAngle);
+    const along = dx * dirX + dz * dirZ;
+    const perp = Math.abs(-dx * dirZ + dz * dirX);
+    if (along >= pl.rTop - 4 && along <= pl.rTop + pl.rampLength + 4 && perp <= pl.rampWidth * 0.62) {
+      const tEnd = 1 - smoothstep(pl.rTop + pl.rampLength - 1, pl.rTop + pl.rampLength + 4, along);
+      const tStart = smoothstep(pl.rTop - 4, pl.rTop, along);
+      const tSide = 1 - smoothstep(pl.rampWidth * 0.28, pl.rampWidth * 0.62, perp);
+      const rampPath = tStart * tEnd * tSide * 0.85;
+      if (rampPath > p) p = rampPath;
+    }
   }
   return Math.max(0, Math.min(1, p));
 }
