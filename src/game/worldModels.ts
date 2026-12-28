@@ -17,6 +17,22 @@ function load(path: string) {
   return p;
 }
 
+function markSharedTextures(mat: THREE.MeshStandardMaterial): void {
+  const texs = [
+    mat.map,
+    mat.normalMap,
+    mat.bumpMap,
+    mat.roughnessMap,
+    mat.metalnessMap,
+    mat.emissiveMap,
+    mat.aoMap,
+    mat.alphaMap,
+  ];
+  for (const t of texs) {
+    if (t) t.userData.shared = true;
+  }
+}
+
 // Flyers keep their winged procedural model.
 const SKELETONS: Partial<Record<EnemyType, [string, number]>> = {
   swarmer: ['Minion', 0x8a9a6a], splitter: ['Minion', 0x9dffb0], exploder: ['Minion', 0xff7a50],
@@ -30,12 +46,11 @@ export function attachSkeleton(bundle: EnemyMeshBundle, type: EnemyType): void {
   if (!cfg) return;
   const height = new THREE.Box3().setFromObject(bundle.body).getSize(new THREE.Vector3()).y;
   const src = bundle.mainMat;
-  const baseHex = src.emissive.getHex();
-  const baseInt = src.emissiveIntensity;
+  const baseHex = bundle.baseEmissive ?? 0x000000;
   load('Skeleton_' + cfg[0] + '.glb').then((gltf) => {
     // Enemies can die or leave the scene while their shared GLB is loading.
     // Never attach late models to removed entities.
-    if (!bundle.group.parent || !bundle.body.parent) return;
+    if (!bundle.group.parent || !bundle.body.parent || bundle.group.userData.disposed) return;
 
     const model = clone(gltf.scene);
     let mat: THREE.MeshStandardMaterial | undefined;
@@ -45,8 +60,11 @@ export function attachSkeleton(bundle: EnemyMeshBundle, type: EnemyType): void {
       if (!mesh.isMesh) return;
       if (!mat) {
         mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+        markSharedTextures(mat);
         const tint: number = bundle.body.userData.tint ?? cfg[1];
         mat.color.setHex(tint).multiplyScalar(0.75);
+        mat.emissive.setHex(baseHex);
+        mat.emissiveIntensity = 0;
         const isWarrior = cfg[0] === 'Warrior';
         mat.roughness = isWarrior ? 0.5 : 0.78;
         mat.metalness = isWarrior ? 0.34 : 0.08;
@@ -59,7 +77,10 @@ export function attachSkeleton(bundle: EnemyMeshBundle, type: EnemyType): void {
     // Keep the procedural fallback visible unless the replacement has a usable
     // body driver and animation. This avoids invisible enemies on partial assets.
     const clip = THREE.AnimationClip.findByName(gltf.animations, 'Running_A') || gltf.animations[0];
-    if (!driver || !mat || !clip) return;
+    if (!driver || !mat || !clip) {
+      mat?.dispose();
+      return;
+    }
 
     model.scale.setScalar(THREE.MathUtils.clamp(height / 2.3, 0.45, 2.2));
     bundle.body.add(model);
@@ -70,14 +91,29 @@ export function attachSkeleton(bundle: EnemyMeshBundle, type: EnemyType): void {
     run.time = Math.random() * clip.duration;
     let last = performance.now();
     const skin = mat;
+    const prevDispose = bundle.group.userData.disposeExtra as (() => void) | undefined;
+    bundle.group.userData.disposeExtra = () => {
+      prevDispose?.();
+      driver!.onBeforeRender = () => {};
+      mixer.stopAllAction();
+      mixer.uncacheRoot(model);
+      skin.dispose();
+    };
     driver.onBeforeRender = () => {
+      if (bundle.group.userData.disposed) return;
       const now = performance.now();
       const dt = (now - last) / 1000;
       if (dt < 0.004) return;
       last = now;
-      const hit = src.emissive.getHex() !== baseHex || src.emissiveIntensity > baseInt + 0.2;
-      skin.emissive.copy(src.emissive);
-      skin.emissiveIntensity = hit ? src.emissiveIntensity : 0;
+      const srcHex = src.emissive.getHex();
+      const activeEmissive = srcHex !== baseHex && src.emissiveIntensity > 0.01;
+      if (activeEmissive) {
+        skin.emissive.copy(src.emissive);
+        skin.emissiveIntensity = src.emissiveIntensity;
+      } else {
+        skin.emissive.setHex(baseHex);
+        skin.emissiveIntensity = 0;
+      }
       mixer.update(Math.min(dt, 0.1));
     };
   }).catch((err) => console.warn('Enemy model failed to load', err));
@@ -106,6 +142,7 @@ export function swapTrees(world: THREE.Group, originals: THREE.Object3D[], matri
       const treeMat = (src.material as THREE.Material).clone();
       if ((treeMat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
         const std = treeMat as THREE.MeshStandardMaterial;
+        markSharedTextures(std);
         std.roughness = Math.max(std.roughness ?? 0.9, 0.92);
         std.metalness = 0.0;
         applyPixelFiltering(std);

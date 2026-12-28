@@ -1,5 +1,6 @@
-import { fireArsenal } from './arsenal';
-import { addLandmarks, makeElite, updateExpansion, onKill } from './expansion';
+import { clearArsenalEffects, disposeArsenalEffects, fireArsenal, updateArsenalEffects } from './arsenal';
+import { addLandmarks, disposeExpansion, makeElite, onKill, resetExpansionForStage, updateExpansion } from './expansion';
+import { preloadHeroModels } from './heroModels';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -321,6 +322,9 @@ export class StriderfallEngine {
   private normalBindings: NormalMapBinding[] = [];
   private lavaPatches: LavaPatch[] = [];
   private propObstacles: WorldObstacle[] = [];
+  private obstacleGrid = new Map<number, WorldObstacle[]>();
+  private obstacleCellSize = 12;
+  private particleMatCache = new Map<number, THREE.MeshBasicMaterial>();
   private enemyShadowInst!: THREE.InstancedMesh;
 
   // Shared geometries & materials for pooling/performance (compact, readable pickups distinct from scenery)
@@ -389,6 +393,7 @@ export class StriderfallEngine {
   // Run state
   private phase: GamePhase = 'menu';
   private runTime = 0;
+  private stageTime = 0;
   private targetTime: number | null = 600;
   private level = 1;
   private xp = 0;
@@ -597,9 +602,22 @@ export class StriderfallEngine {
 
     this.applyQualitySettings();
 
+    this.gemGeo.userData.shared = true;
+    this.gemCoreGeo.userData.shared = true;
+    this.gemHaloGeo.userData.shared = true;
+    this.gemBeamGeo.userData.shared = true;
+    this.coinGeo.userData.shared = true;
+    this.particleGeo.userData.shared = true;
+    this.shadowGeo.userData.shared = true;
+    this.projGeoSphere.userData.shared = true;
+    this.projGeoDagger.userData.shared = true;
+    this.projGeoBoomerang.userData.shared = true;
+    this.orbGeo.userData.shared = true;
+    this.shadowMat.userData.shared = true;
     this.projGeoDagger.rotateX(Math.PI * 0.5);
     this.projGeoBoomerang.rotateX(Math.PI * 0.5);
 
+    preloadHeroModels();
     this.buildWorld(this.currentMapId);
     this.rebuildPlayer(this.currentCharId);
     this.resetStatsForRun();
@@ -1004,6 +1022,8 @@ export class StriderfallEngine {
     this.currentRunRewardedClaimed = false;
 
     this.runTime = 0;
+    this.stageTime = 0;
+    resetExpansionForStage(true);
     this.level = 1;
     this.xp = 0;
     this.xpToNext = getXpForNextLevel(1);
@@ -1564,22 +1584,66 @@ export class StriderfallEngine {
 
   // --- World Building ---
   private disposeObjectTree(root: THREE.Object3D): void {
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    const disposedMats = new Set<THREE.Material>();
+    root.userData.disposed = true;
     root.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh || (obj as THREE.Points).isPoints) {
+      obj.userData.disposed = true;
+      const disposeExtra = obj.userData.disposeExtra as (() => void) | undefined;
+      if (disposeExtra) {
+        obj.userData.disposeExtra = undefined;
+        disposeExtra();
+      }
+      if (obj.userData.shared) return;
+      if ((obj as THREE.Mesh).isMesh || (obj as THREE.Points).isPoints || (obj as THREE.Line).isLine) {
         const mesh = obj as THREE.Mesh;
-        mesh.geometry?.dispose();
+        if (mesh.geometry && !mesh.geometry.userData.shared && !disposedGeos.has(mesh.geometry)) {
+          disposedGeos.add(mesh.geometry);
+          mesh.geometry.dispose();
+        }
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         for (const m of mats) {
-          if (!m) continue;
+          if (!m || m.userData.shared || disposedMats.has(m)) continue;
+          disposedMats.add(m);
           const std = m as THREE.MeshStandardMaterial;
-          if (std.map) std.map.dispose();
-          if (std.normalMap) std.normalMap.dispose();
-          if (std.bumpMap) std.bumpMap.dispose();
-          if (std.roughnessMap) std.roughnessMap.dispose();
+          if (std.map && !std.map.userData?.shared) std.map.dispose();
+          if (std.normalMap && !std.normalMap.userData?.shared) std.normalMap.dispose();
+          if (std.bumpMap && !std.bumpMap.userData?.shared) std.bumpMap.dispose();
+          if (std.roughnessMap && !std.roughnessMap.userData?.shared) std.roughnessMap.dispose();
           m.dispose();
         }
       }
     });
+  }
+
+  private rebuildObstacleGrid(): void {
+    this.obstacleGrid.clear();
+    const cs = this.obstacleCellSize;
+    for (let i = 0; i < this.propObstacles.length; i++) {
+      const obs = this.propObstacles[i];
+      const pad = obs.r + 3.0;
+      const minX = Math.floor((obs.x - pad) / cs);
+      const maxX = Math.floor((obs.x + pad) / cs);
+      const minZ = Math.floor((obs.z - pad) / cs);
+      const maxZ = Math.floor((obs.z + pad) / cs);
+      for (let cx = minX; cx <= maxX; cx++) {
+        for (let cz = minZ; cz <= maxZ; cz++) {
+          const key = (cx + 128) * 512 + (cz + 128);
+          let bucket = this.obstacleGrid.get(key);
+          if (!bucket) {
+            bucket = [];
+            this.obstacleGrid.set(key, bucket);
+          }
+          bucket.push(obs);
+        }
+      }
+    }
+  }
+
+  private getNearbyObstacles(x: number, z: number): WorldObstacle[] | undefined {
+    const cs = this.obstacleCellSize;
+    const key = (Math.floor(x / cs) + 128) * 512 + (Math.floor(z / cs) + 128);
+    return this.obstacleGrid.get(key);
   }
 
   private buildWorld(mapId: MapId): void {
@@ -1595,6 +1659,7 @@ export class StriderfallEngine {
     }
     this.lavaPatches = [];
     this.propObstacles = [];
+    this.obstacleGrid.clear();
     this.floatingProps = [];
     this.grassInst = null;
     this.grassBases = [];
@@ -1630,6 +1695,7 @@ export class StriderfallEngine {
     const built = buildStylizedWorld(this.worldGroup, map, maxAniso, useNormalMaps);
     this.skyDome = built.skyDome;
     this.propObstacles = built.obstacles.concat(addLandmarks(this.worldGroup, mapId));
+    this.rebuildObstacleGrid();
     // Grim palette: dim and cool every lit surface in the world once
     const grim = new THREE.Color(0x6a6468);
     this.worldGroup.traverse((o) => {
@@ -1680,10 +1746,19 @@ export class StriderfallEngine {
   }
 
   private rebuildPlayer(charId: CharacterId): void {
-    if (this.playerRig) this.scene.remove(this.playerRig.group);
+    if (this.playerRig) {
+      this.scene.remove(this.playerRig.group);
+      this.disposeObjectTree(this.playerRig.group);
+    }
     if (this.playerShadow) this.scene.remove(this.playerShadow);
-    if (this.dashRing) this.scene.remove(this.dashRing);
-    if (this.collectRing) this.scene.remove(this.collectRing);
+    if (this.dashRing) {
+      this.scene.remove(this.dashRing);
+      this.disposeObjectTree(this.dashRing);
+    }
+    if (this.collectRing) {
+      this.scene.remove(this.collectRing);
+      this.disposeObjectTree(this.collectRing);
+    }
 
     const ch = CHARACTERS[charId];
     const groundY = getTerrainHeightAt(this.playerX, this.playerZ, this.currentMapId);
@@ -1731,11 +1806,16 @@ export class StriderfallEngine {
   }
 
   private clearEntities(): void {
+    clearArsenalEffects();
     while (this.entityGroup.children.length > 0) {
-      this.entityGroup.remove(this.entityGroup.children.pop()!);
+      const child = this.entityGroup.children.pop()!;
+      this.entityGroup.remove(child);
+      this.disposeObjectTree(child);
     }
     while (this.vfxGroup.children.length > 0) {
-      this.vfxGroup.remove(this.vfxGroup.children.pop()!);
+      const child = this.vfxGroup.children.pop()!;
+      this.vfxGroup.remove(child);
+      this.disposeObjectTree(child);
     }
     this.enemies = [];
     this.projectiles = [];
@@ -1933,7 +2013,7 @@ export class StriderfallEngine {
     );
     // Burst initial swarm wave right around the arena
     for (let i = 0; i < 6; i++) {
-      this.spawnEnemy(this.rollEnemyType(Math.max(4, this.runTime / 60)));
+      this.spawnEnemy(this.rollEnemyType(Math.max(4, this.stageTime / 60)));
     }
   }
 
@@ -1941,9 +2021,16 @@ export class StriderfallEngine {
     if (!this.portal) return;
     const nextMap = MAPS[this.portal.nextMapId];
     this.stage += 1;
+    this.stageTime = 0;
     this.finalSwarmActive = false;
     this.finalSwarmTime = 0;
     this.lastSwarmTier = 0;
+    this.bossSpawnIndex = 0;
+    this.arenaEventTimer = 68;
+    this.arenaEventCount = 0;
+    this.eliteTimer = (this.currentMode === 'boss_rush' ? 35 : 52) * (this.activeMutators.has('blood_moon') ? 0.75 : 1);
+    this.artifactTimer = this.activeMutators.has('artifact_storm') ? 14 : 28 + Math.random() * 10;
+    resetExpansionForStage(false);
     this.currentMapId = nextMap.id;
     this.clearEntities();
     this.buildWorld(nextMap.id);
@@ -1967,34 +2054,42 @@ export class StriderfallEngine {
       const stageLen =
         this.currentMode === 'classic' ? RUN_LENGTH_SECONDS[this.save.selectedRunLength].seconds : 360;
       this.targetTime = this.runTime + stageLen;
-      this.nextBossTime = this.runTime + Math.round(stageLen * 0.55);
+      this.nextBossTime = Math.round(stageLen * 0.55);
     } else {
-      this.nextBossTime = this.runTime + 150;
+      this.nextBossTime = 150;
     }
-    this.spawnTimer = 1.3;
+    this.spawnTimer = 1.65;
     this.chestTimer = 28;
     this.shrineTimer = 26;
     this.spawnChest(-13, 11);
     this.spawnShrine(14, -12, 'damage');
     this.spawnArtifact(-10, -8, pickRandomArtifact());
     this.spawnArtifact(11, 9, pickRandomArtifact());
+    // Fresh opening wave — spawns ramp up again from scratch with modest per-stage difficulty bump
     for (let i = 0; i < 4; i++) {
-      this.spawnEnemy(this.rollEnemyType(Math.max(1.5, this.stage * 1.4)), 22 + Math.random() * 6);
+      this.spawnEnemy('swarmer', 22 + Math.random() * 6);
     }
     sound.setIntensity('calm');
     sound.playVictory();
     this.triggerFlash(nextMap.accent, 0.35);
-    this.showBanner(`Stage ${this.stage}: ${nextMap.name}`, 'Entered the portal · Stronger foes await!', nextMap.accent);
+    this.showBanner(`Stage ${this.stage}: ${nextMap.name}`, 'Entered the portal · Spawns reset with tougher foes!', nextMap.accent);
     this.emitHud();
   }
 
   // --- Spawning ---
-  private spawnEnemy(type: EnemyType, distOverride?: number, xOverride?: number, zOverride?: number): EnemyEntity {
+  private spawnEnemy(type: EnemyType, distOverride?: number, xOverride?: number, zOverride?: number): EnemyEntity | null {
+    const hardCap = this.save.settings.graphicsQuality === 'low' ? 95 : this.finalSwarmActive ? 180 : 155;
+    if (this.enemies.length >= hardCap) return null;
+
     const def = ENEMY_ARCHETYPES[type];
+    if (!def) return null;
     const diff = DIFFICULTY_MULT[this.save.selectedDifficulty];
-    const minutes = this.runTime / 60;
-    // Gentle early ramp during the first 45 seconds before hitting full pace
-    const earlyRamp = Math.min(1, this.runTime / 45);
+    const minutes = this.stageTime / 60;
+    // Gentle early ramp during the first 45 seconds of every stage before hitting full pace
+    const earlyRamp = Math.min(1, this.stageTime / 45);
+    // Modest per-stage difficulty step so later stages feel richer without starting flooded
+    const stageHpMult = 1 + (this.stage - 1) * 0.16;
+    const stageDmgMult = 1 + (this.stage - 1) * 0.08;
     const swarmMins = this.finalSwarmActive ? this.finalSwarmTime / 60 : 0;
     const swarmTier = this.finalSwarmActive ? Math.floor(swarmMins) : 0;
     const swarmHpMult = this.finalSwarmActive ? 1 + swarmTier * 0.45 + swarmMins * 0.25 : 1;
@@ -2002,8 +2097,9 @@ export class StriderfallEngine {
     const hpScale =
       (0.76 + 0.24 * earlyRamp + minutes * 0.52 + minutes * minutes * 0.08 + this.stats.curse * 0.15) *
       diff.hp *
+      stageHpMult *
       swarmHpMult;
-    const dmgScale = (0.8 + 0.2 * earlyRamp + minutes * 0.12) * diff.dmg * swarmDmgMult;
+    const dmgScale = (0.8 + 0.2 * earlyRamp + minutes * 0.12) * diff.dmg * stageDmgMult * swarmDmgMult;
 
     let x = xOverride;
     let z = zOverride;
@@ -2065,7 +2161,7 @@ export class StriderfallEngine {
       animSeed: Math.random() * Math.PI * 2,
     };
     this.enemies.push(e);
-    if (this.runTime > 100 && Math.random() < Math.min(0.08, this.runTime / 6000)) makeElite(e);
+    if (this.stageTime > 100 && Math.random() < Math.min(0.08, this.stageTime / 6000)) makeElite(e);
     return e;
   }
 
@@ -2291,9 +2387,16 @@ export class StriderfallEngine {
 
   private spawnBurst(x: number, y: number, z: number, color: number, count: number, speed: number): void {
     const maxParticles = this.save.settings.graphicsQuality === 'low' ? 65 : 140;
-    if (this.particles.length > maxParticles) return;
-    const mat = new THREE.MeshBasicMaterial({ color });
-    for (let i = 0; i < count; i++) {
+    const room = maxParticles - this.particles.length;
+    if (room <= 0) return;
+    let mat = this.particleMatCache.get(color);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color });
+      mat.userData.shared = true;
+      this.particleMatCache.set(color, mat);
+    }
+    const spawnCount = Math.min(count, room);
+    for (let i = 0; i < spawnCount; i++) {
       const mesh = new THREE.Mesh(this.particleGeo, mat);
       mesh.position.set(x, y, z);
       const a = Math.random() * Math.PI * 2;
@@ -2315,6 +2418,11 @@ export class StriderfallEngine {
   }
 
   private spawnSlashRing(x: number, z: number, color: number, innerR: number, outerR: number, expandTo: number, life = 0.28, y = 0.22): void {
+    if (this.slashes.length >= 42) {
+      const oldest = this.slashes.shift()!;
+      this.vfxGroup.remove(oldest.mesh);
+      this.disposeObjectTree(oldest.mesh);
+    }
     const mesh = new THREE.Mesh(
       new THREE.RingGeometry(innerR, outerR, 28),
       new THREE.MeshBasicMaterial({
@@ -2332,6 +2440,11 @@ export class StriderfallEngine {
   }
 
   private spawnArcSlash(x: number, z: number, angle: number, color: number, radius: number, life = 0.22): void {
+    if (this.slashes.length >= 42) {
+      const oldest = this.slashes.shift()!;
+      this.vfxGroup.remove(oldest.mesh);
+      this.disposeObjectTree(oldest.mesh);
+    }
     const mesh = new THREE.Mesh(
       new THREE.RingGeometry(radius * 0.52, radius, 18, 1, -Math.PI * 0.42, Math.PI * 0.84),
       new THREE.MeshBasicMaterial({
@@ -2350,6 +2463,11 @@ export class StriderfallEngine {
   }
 
   private spawnLightningLine(points: THREE.Vector3[], color: number): void {
+    if (this.lines.length >= 24) {
+      const oldest = this.lines.shift()!;
+      this.vfxGroup.remove(oldest.line);
+      this.disposeObjectTree(oldest.line);
+    }
     const geo = new THREE.BufferGeometry().setFromPoints(points);
     const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 1 });
     const line = new THREE.Line(geo, mat);
@@ -2511,6 +2629,7 @@ export class StriderfallEngine {
     if (idx !== -1) this.enemies.splice(idx, 1);
 
     this.entityGroup.remove(e.bundle.group);
+    this.disposeObjectTree(e.bundle.group);
     onKill(this, e);
 
     this.kills += 1;
@@ -2692,7 +2811,10 @@ export class StriderfallEngine {
 
   private triggerAttackAnim(dur = 0.3): void {
     this.swingDur = Math.max(0.18, dur);
-    this.swingAnim = Math.max(this.swingAnim, this.swingDur);
+    this.swingAnim = this.swingDur;
+    if (this.playerRig?.body) {
+      this.playerRig.body.userData.attackSeq = (this.playerRig.body.userData.attackSeq ?? 0) + 1;
+    }
   }
 
   // --- Weapons Firing ---
@@ -3637,7 +3759,7 @@ export class StriderfallEngine {
     this.lastTimestamp = timestamp;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
 
-    if (!this.contextLost) try {
+    if (!this.contextLost) {
       if (this.phase === 'menu') {
         this.updateMenuScene(dt);
       } else if (this.phase === 'playing') {
@@ -3652,8 +3774,6 @@ export class StriderfallEngine {
       } else {
         this.renderer.render(this.scene, this.camera);
       }
-    } catch (err) {
-      console.error('Frame error (game continues):', err);
     }
 
     this.hudTimer += dt;
@@ -3843,6 +3963,7 @@ export class StriderfallEngine {
 
   private updateGame(dt: number): void {
     this.runTime += dt;
+    this.stageTime += dt;
 
     if (this.banner) {
       this.banner.timer -= dt;
@@ -3967,15 +4088,19 @@ export class StriderfallEngine {
       }
     }
 
-    // Obstacle push-out
-    for (const obs of this.propObstacles) {
-      const dx = this.playerX - obs.x;
-      const dz = this.playerZ - obs.z;
-      const d = Math.hypot(dx, dz);
-      const minD = obs.r + 0.72;
-      if (d < minD && d > 0.001) {
-        this.playerX = obs.x + (dx / d) * minD;
-        this.playerZ = obs.z + (dz / d) * minD;
+    // Obstacle push-out (spatial grid lookup)
+    const nearObs = this.getNearbyObstacles(this.playerX, this.playerZ);
+    if (nearObs) {
+      for (let oi = 0; oi < nearObs.length; oi++) {
+        const obs = nearObs[oi];
+        const dx = this.playerX - obs.x;
+        const dz = this.playerZ - obs.z;
+        const d = Math.hypot(dx, dz);
+        const minD = obs.r + 0.72;
+        if (d < minD && d > 0.001) {
+          this.playerX = obs.x + (dx / d) * minD;
+          this.playerZ = obs.z + (dz / d) * minD;
+        }
       }
     }
 
@@ -4137,6 +4262,7 @@ export class StriderfallEngine {
 
     // Entities update
     updateExpansion(this, dt);
+    updateArsenalEffects(dt);
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
     this.updateZones(dt);
@@ -4290,19 +4416,19 @@ export class StriderfallEngine {
   }
 
   private updateSpawners(dt: number): void {
-    const minutes = this.runTime / 60;
+    const minutes = this.stageTime / 60;
     const diff = DIFFICULTY_MULT[this.save.selectedDifficulty];
     const maxEnemies = this.save.settings.graphicsQuality === 'low' ? 85 : this.finalSwarmActive ? 175 : 145;
 
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.enemies.length < maxEnemies) {
-      // Gentle start during first 30 seconds, ramping hard during Final Swarm
+      // Gentle start during first 30 seconds of each stage, ramping hard during Final Swarm
       const baseInterval = this.finalSwarmActive
         ? Math.max(0.2, 0.55 - (this.finalSwarmTime / 60) * 0.08)
         : this.currentMode === 'boss_rush'
         ? 2.4
-        : this.runTime < 25
-        ? 1.95 - (this.runTime / 25) * 0.45
+        : this.stageTime < 25
+        ? 1.95 - (this.stageTime / 25) * 0.45
         : Math.max(0.32, 1.48 - (minutes - 0.35) * 0.14);
       const swarmMult = this.activeMutators.has('swarm_tide') ? 1.45 : 1.0;
       this.spawnTimer = baseInterval / (diff.spawn * swarmMult);
@@ -4311,7 +4437,7 @@ export class StriderfallEngine {
         ? Math.min(11, 4 + Math.floor(this.finalSwarmTime / 30))
         : this.currentMode === 'boss_rush'
         ? 2
-        : this.runTime < 20
+        : this.stageTime < 20
         ? 1
         : Math.min(8, 2 + Math.floor(minutes * 0.85));
       for (let i = 0; i < batchSize; i++) {
@@ -4325,16 +4451,17 @@ export class StriderfallEngine {
       const bloodMult = this.activeMutators.has('blood_moon') ? 0.75 : 1.0;
       this.eliteTimer = Math.max(22, (42 - minutes * 2) * bloodMult);
       const isMini = minutes >= 3.5 && Math.random() < 0.35;
-      this.spawnEnemy(isMini ? 'miniboss' : 'elite');
-      this.showBanner(isMini ? 'Dread Sentinel' : 'Elite Approaching', 'Defeat it for a treasure chest', '#fbbf24');
+      if (this.spawnEnemy(isMini ? 'miniboss' : 'elite')) {
+        this.showBanner(isMini ? 'Dread Sentinel' : 'Elite Approaching', 'Defeat it for a treasure chest', '#fbbf24');
+      }
     }
 
-    if (this.runTime >= this.nextBossTime && !this.enemies.some((e) => Boolean(e.bossId))) {
+    if (this.stageTime >= this.nextBossTime && !this.enemies.some((e) => Boolean(e.bossId))) {
       if (this.currentMode === 'boss_rush') {
         const b = BOSS_LIST[this.bossSpawnIndex % BOSS_LIST.length];
         this.spawnBoss(b.id);
         this.bossSpawnIndex += 1;
-        this.nextBossTime = this.runTime + 55;
+        this.nextBossTime = this.stageTime + 55;
       } else {
         const mapBoss = MAPS[this.currentMapId].bossId;
         const bossId =
@@ -4344,9 +4471,10 @@ export class StriderfallEngine {
         this.spawnBoss(bossId);
         this.bossSpawnIndex += 1;
         if (this.currentMode === 'classic' && this.targetTime !== null) {
-          this.nextBossTime = this.bossSpawnIndex === 1 ? Math.round(this.targetTime * 0.9) : this.runTime + 240;
+          const stageLen = RUN_LENGTH_SECONDS[this.save.selectedRunLength].seconds;
+          this.nextBossTime = this.bossSpawnIndex === 1 ? Math.round(stageLen * 0.9) : this.stageTime + 240;
         } else {
-          this.nextBossTime = this.runTime + 190;
+          this.nextBossTime = this.stageTime + 190;
         }
       }
     }
@@ -4386,8 +4514,8 @@ export class StriderfallEngine {
       this.spawnArtifact(ax * s, az * s, pickRandomArtifact());
     }
 
-    // Dynamic mid-run Arena Events for stronger replayability
-    if (this.runTime >= 60 && this.currentMode !== 'boss_rush') {
+    // Dynamic mid-stage Arena Events for stronger replayability
+    if (this.stageTime >= 60 && this.currentMode !== 'boss_rush') {
       this.arenaEventTimer -= dt;
       if (this.arenaEventTimer <= 0) {
         this.arenaEventTimer = 68 + Math.random() * 16;
@@ -4434,16 +4562,16 @@ export class StriderfallEngine {
   }
 
   private rollEnemyType(minutes: number): EnemyType {
-    // New horror enemies unlock as the run goes on
+    // New horror enemies unlock progressively inside each stage
     const unlocked: EnemyType[] = [];
-    if (this.runTime > 40) unlocked.push('lurker');
-    if (this.runTime > 90) unlocked.push('howler', 'stalker');
-    if (this.runTime > 150) unlocked.push('weaver');
-    if (this.runTime > 210) unlocked.push('juggernaut');
+    if (this.stageTime > 40) unlocked.push('lurker');
+    if (this.stageTime > 90) unlocked.push('howler', 'stalker');
+    if (this.stageTime > 150) unlocked.push('weaver');
+    if (this.stageTime > 210) unlocked.push('juggernaut');
     if (unlocked.length && Math.random() < 0.24) return unlocked[Math.floor(Math.random() * unlocked.length)];
     const r = Math.random();
-    // Pure swarmers during the gentle first 22 seconds
-    if (this.runTime < 22) {
+    // Pure swarmers during the gentle first 22 seconds of each stage
+    if (this.stageTime < 22) {
       return 'swarmer';
     }
     if (minutes < 0.75) {
@@ -4540,10 +4668,14 @@ export class StriderfallEngine {
       const nz = dz / dist;
 
       if (e.freezeTimer > 0) {
-        e.freezeTimer -= dt;
+        e.freezeTimer = Math.max(0, e.freezeTimer - dt);
+        if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
         e.bundle.mainMat.color.setHex(0x7dd3fc);
+        // Clear any stuck white hit-flash emissive while frozen!
+        e.bundle.mainMat.emissive.setHex(0x38bdf8);
+        e.bundle.mainMat.emissiveIntensity = 0.18;
       } else if (e.hitFlash > 0) {
-        e.hitFlash -= dt;
+        e.hitFlash = Math.max(0, e.hitFlash - dt);
         e.bundle.mainMat.color.setHex(0xffffff);
         e.bundle.mainMat.emissive.setHex(0xffffff);
         e.bundle.mainMat.emissiveIntensity = 0.65;
@@ -4766,6 +4898,7 @@ export class StriderfallEngine {
         sound.playExplosion();
         if (dist < 4.1) this.damagePlayer(e.damage);
         this.entityGroup.remove(e.bundle.group);
+        this.disposeObjectTree(e.bundle.group);
         this.enemies.splice(i, 1);
         continue;
       } else if (e.type === 'miniboss') {
@@ -4824,21 +4957,25 @@ export class StriderfallEngine {
         e.z += (pushZ / pushLen) * step;
       }
 
-      // Solid scenery: slide around it (bosses smash through)
+      // Solid scenery: slide around it using spatial grid (bosses smash through)
       if (!e.bossId && e.type !== 'flyer' && e.type !== 'weaver') {
-        for (const obs of this.propObstacles) {
-          const ox = e.x - obs.x;
-          const oz = e.z - obs.z;
-          const min = obs.r + e.radius * 0.8;
-          if (Math.abs(ox) >= min || Math.abs(oz) >= min) continue;
-          const d = Math.hypot(ox, oz);
-          if (d >= min || d < 0.001) continue;
-          e.x = obs.x + (ox / d) * min;
-          e.z = obs.z + (oz / d) * min;
-          // Sideways nudge so enemies do not stick on the far side
-          const side = e.animSeed % 2 > 1 ? 1 : -1;
-          e.x += (-oz / d) * side * e.speed * dt;
-          e.z += (ox / d) * side * e.speed * dt;
+        const obsList = this.getNearbyObstacles(e.x, e.z);
+        if (obsList) {
+          for (let oi = 0; oi < obsList.length; oi++) {
+            const obs = obsList[oi];
+            const ox = e.x - obs.x;
+            const oz = e.z - obs.z;
+            const min = obs.r + e.radius * 0.8;
+            if (Math.abs(ox) >= min || Math.abs(oz) >= min) continue;
+            const d = Math.hypot(ox, oz);
+            if (d >= min || d < 0.001) continue;
+            e.x = obs.x + (ox / d) * min;
+            e.z = obs.z + (oz / d) * min;
+            // Sideways nudge so enemies do not stick on the far side
+            const side = e.animSeed % 2 > 1 ? 1 : -1;
+            e.x += (-oz / d) * side * e.speed * dt;
+            e.z += (ox / d) * side * e.speed * dt;
+          }
         }
       }
 
@@ -5017,6 +5154,7 @@ export class StriderfallEngine {
 
       if (remove) {
         this.vfxGroup.remove(p.mesh);
+        this.disposeObjectTree(p.mesh);
         this.projectiles.splice(i, 1);
       }
     }
@@ -5044,8 +5182,12 @@ export class StriderfallEngine {
               this.damageEnemy(e, z.damage, z.weaponId, 10, z.x, z.z);
             }
           }
-          if (z.extraMesh) this.vfxGroup.remove(z.extraMesh);
+          if (z.extraMesh) {
+            this.vfxGroup.remove(z.extraMesh);
+            this.disposeObjectTree(z.extraMesh);
+          }
           this.vfxGroup.remove(z.mesh);
+          this.disposeObjectTree(z.mesh);
           this.zones.splice(i, 1);
         }
         continue;
@@ -5062,6 +5204,7 @@ export class StriderfallEngine {
             this.damagePlayer(z.damage);
           }
           this.vfxGroup.remove(z.mesh);
+          this.disposeObjectTree(z.mesh);
           this.zones.splice(i, 1);
         }
         continue;
@@ -5105,6 +5248,7 @@ export class StriderfallEngine {
           }
         }
         this.vfxGroup.remove(z.mesh);
+        this.disposeObjectTree(z.mesh);
         this.zones.splice(i, 1);
       }
     }
@@ -5173,6 +5317,7 @@ export class StriderfallEngine {
       }
       if (t.life <= 0) {
         this.vfxGroup.remove(t.group);
+        this.disposeObjectTree(t.group);
         this.turrets.splice(i, 1);
       }
     }
@@ -5227,6 +5372,7 @@ export class StriderfallEngine {
           sound.playMagnet();
         }
         this.entityGroup.remove(g.mesh);
+        this.disposeObjectTree(g.mesh);
         this.gems.splice(i, 1);
       }
     }
@@ -5281,6 +5427,7 @@ export class StriderfallEngine {
         c.beam.visible = false;
         if (c.openAnim > 1.8) {
           this.entityGroup.remove(c.group);
+          this.disposeObjectTree(c.group);
           this.chests.splice(i, 1);
         }
       }
@@ -5304,6 +5451,7 @@ export class StriderfallEngine {
           sound.playEvolution();
           this.spawnBurst(s.x, getTerrainHeightAt(s.x, s.z, this.currentMapId) + 2.2, s.z, 0x7dd3fc, 22, 9);
           this.entityGroup.remove(s.group);
+          this.disposeObjectTree(s.group);
           this.shrines.splice(i, 1);
           if (this.tutorialActive && !this.tutorialObjDone) {
             this.tutorialObjDone = true;
@@ -5352,12 +5500,14 @@ export class StriderfallEngine {
       if (d <= effPickup) {
         this.collectArtifact(a);
         this.entityGroup.remove(a.group);
+        this.disposeObjectTree(a.group);
         this.artifacts.splice(i, 1);
         continue;
       }
 
       if (a.life <= 0) {
         this.entityGroup.remove(a.group);
+        this.disposeObjectTree(a.group);
         this.artifacts.splice(i, 1);
       }
     }
@@ -5473,6 +5623,7 @@ export class StriderfallEngine {
       (s.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - progress) * 0.85;
       if (s.life <= 0) {
         this.vfxGroup.remove(s.mesh);
+        this.disposeObjectTree(s.mesh);
         this.slashes.splice(i, 1);
       }
     }
@@ -5483,7 +5634,7 @@ export class StriderfallEngine {
       (l.line.material as THREE.LineBasicMaterial).opacity = Math.max(0, l.life / l.maxLife);
       if (l.life <= 0) {
         this.vfxGroup.remove(l.line);
-        l.line.geometry.dispose();
+        this.disposeObjectTree(l.line);
         this.lines.splice(i, 1);
       }
     }
@@ -5496,7 +5647,7 @@ export class StriderfallEngine {
       b.mesh.scale.set(1, ratio, 0.5 + ratio * 0.5);
       if (b.life <= 0) {
         this.vfxGroup.remove(b.mesh);
-        b.mesh.geometry.dispose();
+        this.disposeObjectTree(b.mesh);
         this.beams.splice(i, 1);
       }
     }
@@ -5739,6 +5890,16 @@ export class StriderfallEngine {
       this.normalBindings[i].normalMap.dispose();
     }
     this.normalBindings = [];
+    disposeArsenalEffects();
+    disposeExpansion();
+    this.disposeObjectTree(this.worldGroup);
+    this.disposeObjectTree(this.entityGroup);
+    this.disposeObjectTree(this.vfxGroup);
+    if (this.playerRig) this.disposeObjectTree(this.playerRig.group);
+    if (this.dashRing) this.disposeObjectTree(this.dashRing);
+    if (this.collectRing) this.disposeObjectTree(this.collectRing);
+    for (const mat of this.particleMatCache.values()) mat.dispose();
+    this.particleMatCache.clear();
     this.composer?.dispose();
     this.composerRT?.dispose();
     this.enemyShadowInst.dispose();

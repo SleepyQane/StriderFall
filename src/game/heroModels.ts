@@ -27,64 +27,167 @@ const load = (file: string) => {
   return p;
 };
 
-/** Replaces the procedural body once the model loads; keeps it if loading fails. */
+const HERO_FILES = Array.from(new Set(Object.values(HEROES).map((h) => h.file)));
+let heroReqCounter = 1;
+
+function markSharedTextures(mat: THREE.MeshStandardMaterial): void {
+  const texs = [
+    mat.map,
+    mat.normalMap,
+    mat.bumpMap,
+    mat.roughnessMap,
+    mat.metalnessMap,
+    mat.emissiveMap,
+    mat.aoMap,
+    mat.alphaMap,
+  ];
+  for (const t of texs) {
+    if (t) t.userData.shared = true;
+  }
+}
+
+/** Preloads all hero GLB models so character selection never flashes a fallback. */
+export function preloadHeroModels(): void {
+  for (const file of HERO_FILES) {
+    load(file).catch(() => {
+      // Retry lazily if a model fails to preload
+    });
+  }
+}
+
+/**
+ * Hides the procedural fallback immediately so it never flashes during GLB loading,
+ * revealing it only if loading actually fails. Safe under rapid hero switching.
+ */
 export function attachHeroModel(rig: PlayerRig, heroId: string): void {
   const cfg = HEROES[heroId];
   if (!cfg) return;
+
+  const reqId = ++heroReqCounter;
+  rig.body.userData.heroReqId = reqId;
+  rig.group.userData.heroId = heroId;
+
+  const setFallbackVisible = (visible: boolean) => {
+    for (const child of rig.body.children) {
+      if (child !== rig.wings && !child.userData.isHeroGlb) {
+        child.visible = visible;
+      }
+    }
+  };
+
+  // Keep old procedural model hidden while the real GLB loads
+  setFallbackVisible(false);
+
   load(cfg.file).then((gltf) => {
-    if (!rig.group.parent || !rig.body.parent) return;
+    if (
+      !rig.group.parent ||
+      !rig.body.parent ||
+      rig.group.userData.disposed ||
+      rig.body.userData.heroReqId !== reqId
+    ) {
+      return;
+    }
+
     const model = clone(gltf.scene);
+    model.userData.isHeroGlb = true;
     const meshes: THREE.Mesh[] = [];
-    model.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    model.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+    });
     const driver = meshes.find((m) => BODY.test(m.name) && m.name.endsWith('_Body'));
     const idleClip = THREE.AnimationClip.findByName(gltf.animations, 'Idle') ?? gltf.animations[0];
     const runClip = THREE.AnimationClip.findByName(gltf.animations, 'Running_A') ?? idleClip;
     const attackClip = THREE.AnimationClip.findByName(gltf.animations, cfg.attack) ?? idleClip;
-    if (!driver || !idleClip || !runClip || !attackClip) return;
+    if (!driver || !idleClip || !runClip || !attackClip) {
+      setFallbackVisible(true);
+      return;
+    }
 
+    const heroMats: THREE.MeshStandardMaterial[] = [];
     for (const mesh of meshes) {
       mesh.visible = BODY.test(mesh.name) || cfg.gear.includes(mesh.name);
       mesh.castShadow = true;
       mesh.frustumCulled = false;
       const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+      markSharedTextures(mat);
       mat.color.setHex(cfg.tint);
       tuneActorMaterialRoughness(mat, mesh.name);
       applyPixelFiltering(mat);
       // Blood-red edge light so dark heroes still read against dark maps
       applyFresnelRim(mat, 0xc0262d, 0.55, 2.4);
       mesh.material = mat;
-      rig.flashMaterials.push(mat);
+      heroMats.push(mat);
     }
-    for (const child of rig.body.children) if (child !== rig.wings) child.visible = false;
+
+    // Replace flashMaterials with the active GLB materials only
+    rig.flashMaterials.length = 0;
+    for (const mat of heroMats) rig.flashMaterials.push(mat);
+
+    // Ensure procedural meshes stay hidden
+    setFallbackVisible(false);
     model.scale.setScalar(0.9);
     rig.body.add(model);
 
     const mixer = new THREE.AnimationMixer(model);
     const idle = mixer.clipAction(idleClip);
     const run = mixer.clipAction(runClip);
-    const attack = mixer.clipAction(attackClip).setLoop(THREE.LoopOnce, 1);
-    let current = idle.play();
+    const attack = mixer.clipAction(attackClip);
+    attack.setLoop(THREE.LoopOnce, 1);
+    attack.clampWhenFinished = false;
+
+    let current: THREE.AnimationAction = idle.play();
     let last = performance.now();
-    let swinging = false;
+    let lastAttackSeq = rig.body.userData.attackSeq ?? 0;
     const prev = rig.group.position.clone();
-    // Self-animates from the render hook, so the game loop needs no changes.
+
+    const prevDispose = rig.group.userData.disposeExtra as (() => void) | undefined;
+    rig.group.userData.disposeExtra = () => {
+      prevDispose?.();
+      driver.onBeforeRender = () => {};
+      mixer.stopAllAction();
+      mixer.uncacheRoot(model);
+      for (const m of heroMats) m.dispose();
+    };
+
+    // Self-animates from the render hook; attacks restart immediately with zero cooldown or lock.
     driver.onBeforeRender = () => {
+      if (rig.group.userData.disposed) return;
       const now = performance.now();
       const dt = (now - last) / 1000;
       if (dt < 0.004) return;
       last = now;
+
       const speed = Math.hypot(rig.group.position.x - prev.x, rig.group.position.z - prev.z) / dt;
       prev.copy(rig.group.position);
-      const swing = Math.abs(rig.weaponPivot.rotation.x) > 0.3;
-      let next = speed > 1 ? run : current === attack && attack.isRunning() ? attack : idle;
-      if (swing && !swinging) next = attack;
-      swinging = swing;
-      if (next !== current) {
-        next.reset().fadeIn(0.12).play();
-        current.fadeOut(0.12);
-        current = next;
+
+      const attackSeq = rig.body.userData.attackSeq ?? 0;
+      if (attackSeq !== lastAttackSeq) {
+        lastAttackSeq = attackSeq;
+        // Immediate restart on every attack signal — never gated or delayed
+        attack.stop();
+        attack.reset();
+        attack.setEffectiveWeight(1);
+        attack.play();
+        if (current !== attack) {
+          current.fadeOut(0.06);
+          current = attack;
+        }
+      } else {
+        const attacking = current === attack && attack.isRunning();
+        const next = attacking ? attack : speed > 1 ? run : idle;
+        if (next !== current) {
+          next.reset().fadeIn(0.1).play();
+          current.fadeOut(0.1);
+          current = next;
+        }
       }
+
       mixer.update(Math.min(dt, 0.1));
     };
-  }).catch((err) => console.warn('Hero model failed to load', err));
+  }).catch((err) => {
+    console.warn('Hero model failed to load', err);
+    if (rig.body.parent && rig.body.userData.heroReqId === reqId && !rig.group.userData.disposed) {
+      setFallbackVisible(true);
+    }
+  });
 }

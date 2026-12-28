@@ -66,6 +66,16 @@ export function WeaponIcon({ id, className = 'w-5 h-5' }: { id: WeaponId; classN
       return <Snowflake className={className} />;
     case 'ember_nova':
       return <Flame className={className} />;
+    case 'bone_lash':
+      return <Wind className={className} />;
+    case 'blood_leech':
+      return <Heart className={className} />;
+    case 'hex_burst':
+      return <Skull className={className} />;
+    case 'reaping_cross':
+      return <Swords className={className} />;
+    default:
+      return <Swords className={className} />;
   }
 }
 

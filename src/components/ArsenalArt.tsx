@@ -1,8 +1,10 @@
-import React from 'react';
+import { useId } from 'react';
 import { SHAPES } from '../game/arsenal';
 
 export function ArsenalArt({ shape, color, className }: { shape: string; color: string; className?: string }) {
-  const id = `arsenal-${shape}`;
+  const uid = useId().replace(/:/g, '');
+  const id = `arsenal-${shape}-${uid}`;
+  const pathData = SHAPES[shape] ?? SHAPES.star;
   return (
     <svg viewBox="0 0 64 64" className={className} role="img" aria-label={shape}>
       <defs>
@@ -20,9 +22,9 @@ export function ArsenalArt({ shape, color, className }: { shape: string; color: 
       <rect width="64" height="64" fill={`url(#${id}-bg)`} />
       <circle cx="32" cy="32" r="25" fill="none" stroke={color} strokeOpacity="0.35" strokeWidth="1.5" strokeDasharray="3 4" />
       <g transform="translate(6.4 6.4) scale(0.8)" strokeLinejoin="round">
-        <path d={SHAPES[shape]} fill="#000" fillOpacity="0.55" fillRule="evenodd" transform="translate(3 4)" />
-        <path d={SHAPES[shape]} fill="none" stroke={color} strokeOpacity="0.4" strokeWidth="7" />
-        <path d={SHAPES[shape]} fill={`url(#${id}-fg)`} fillRule="evenodd" stroke="#05060a" strokeWidth="2.5" />
+        <path d={pathData} fill="#000" fillOpacity="0.55" fillRule="evenodd" transform="translate(3 4)" />
+        <path d={pathData} fill="none" stroke={color} strokeOpacity="0.4" strokeWidth="7" />
+        <path d={pathData} fill={`url(#${id}-fg)`} fillRule="evenodd" stroke="#05060a" strokeWidth="2.5" />
       </g>
       <path d="M12 8l1.5 4 4 1.5-4 1.5L12 19l-1.5-4-4-1.5 4-1.5zM52 46l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#fff" fillOpacity="0.85" />
       <path d="M2 14V2h12M50 2h12v12M62 50v12H50M14 62H2V50" fill="none" stroke={color} strokeWidth="3" />

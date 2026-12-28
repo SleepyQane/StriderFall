@@ -343,15 +343,16 @@ export default function App() {
                         handleSaveUpdate({ ...save, selectedMode: id });
                       }}
                       style={{
-                        backgroundColor: active ? accent : undefined,
-                        color: active ? '#0b0e12' : undefined,
+                        background: active ? accent : undefined,
+                        color: active ? '#120a0c' : undefined,
+                        borderColor: active ? '#120a0c' : undefined,
                       }}
-                      className={`px-panel-soft flex h-8 items-center gap-1.5 px-2.5 text-[11px] font-bold uppercase tracking-wide transition whitespace-nowrap shrink-0 ${
+                      className={`flex h-8 items-center gap-1.5 px-2.5 text-[11px] font-bold uppercase tracking-wide transition whitespace-nowrap shrink-0 ${
                         active
-                          ? 'shadow-[0_3px_0_#0b0e12]'
+                          ? 'border-2 shadow-[inset_0_2px_0_rgba(255,255,255,0.45),0_3px_0_#0b0e12]'
                           : status.unlocked
-                          ? 'text-[#f4f2ec]/85 hover:brightness-115'
-                          : 'cursor-not-allowed opacity-50'
+                          ? 'px-panel-soft text-[#f4f2ec]/90 hover:brightness-115'
+                          : 'px-panel-soft cursor-not-allowed opacity-55'
                       }`}
                     >
                       {!status.unlocked && <Lock className="h-3 w-3 text-[#f7cf6c]" />}

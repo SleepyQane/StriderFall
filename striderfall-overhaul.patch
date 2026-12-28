@@ -1,0 +1,461 @@
+diff --git a/src/game/data.ts b/src/game/data.ts
+index add2a5f..b7376bd 100644
+--- a/src/game/data.ts
++++ b/src/game/data.ts
+@@ -724,6 +724,71 @@ export const ENEMY_ARCHETYPES: Record<EnemyType, EnemyArchetypeDef> = {
+     colorHex: 0x9a3412,
+     accentHex: 0xfde047,
+   },
++  stalker: {
++    type: 'stalker',
++    name: 'Pale Stalker',
++    description: 'Blinks behind its prey.',
++    baseHp: 34,
++    speed: 4.6,
++    damage: 14,
++    radius: 0.55,
++    xp: 16,
++    gold: 3,
++    colorHex: 0xd9d4cc,
++    accentHex: 0xff2a2a,
++  },
++  lurker: {
++    type: 'lurker',
++    name: 'Grave Crawler',
++    description: 'Creeps low, then pounces.',
++    baseHp: 48,
++    speed: 2.4,
++    damage: 16,
++    radius: 0.65,
++    xp: 14,
++    gold: 3,
++    colorHex: 0x3f4a2f,
++    accentHex: 0xbef264,
++  },
++  howler: {
++    type: 'howler',
++    name: 'Hollow Howler',
++    description: 'Screams a fan of bile.',
++    baseHp: 42,
++    speed: 3.2,
++    damage: 10,
++    radius: 0.6,
++    xp: 15,
++    gold: 3,
++    colorHex: 0x4a1f2e,
++    accentHex: 0xfb7185,
++  },
++  juggernaut: {
++    type: 'juggernaut',
++    name: 'Flesh Colossus',
++    description: 'Slow, armored, shatters the ground.',
++    baseHp: 190,
++    speed: 2.1,
++    damage: 24,
++    radius: 1.25,
++    xp: 40,
++    gold: 9,
++    colorHex: 0x5b2a2a,
++    accentHex: 0xf97316,
++  },
++  weaver: {
++    type: 'weaver',
++    name: 'Night Weaver',
++    description: 'Circles you and spits from range.',
++    baseHp: 36,
++    speed: 4.8,
++    damage: 11,
++    radius: 0.55,
++    xp: 15,
++    gold: 3,
++    colorHex: 0x1e1b2e,
++    accentHex: 0xa855f7,
++  },
+   assassin: {
+     type: 'assassin',
+     name: 'Nosferatu Shade',
+diff --git a/src/game/engine.ts b/src/game/engine.ts
+index e4ff8e2..9a0988a 100644
+--- a/src/game/engine.ts
++++ b/src/game/engine.ts
+@@ -1,3 +1,4 @@
++import { addLandmarks, makeElite, updateExpansion } from './expansion';
+ import * as THREE from 'three';
+ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+@@ -1594,6 +1595,7 @@ export class StriderfallEngine {
+     }
+     this.lavaPatches = [];
+     this.propObstacles = [];
++    addLandmarks(this.worldGroup, mapId);
+     this.floatingProps = [];
+     this.grassInst = null;
+     this.grassBases = [];
+@@ -2052,6 +2054,7 @@ export class StriderfallEngine {
+       animSeed: Math.random() * Math.PI * 2,
+     };
+     this.enemies.push(e);
++    if (this.runTime > 100 && Math.random() < Math.min(0.08, this.runTime / 6000)) makeElite(e);
+     return e;
+   }
+ 
+@@ -4076,6 +4079,7 @@ export class StriderfallEngine {
+     this.updateOrbVisuals(dt);
+ 
+     // Entities update
++    updateExpansion(this, dt);
+     this.updateEnemies(dt);
+     this.updateProjectiles(dt);
+     this.updateZones(dt);
+@@ -4371,6 +4375,13 @@ export class StriderfallEngine {
+   }
+ 
+   private rollEnemyType(minutes: number): EnemyType {
++    // New horror enemies unlock as the run goes on
++    const unlocked: EnemyType[] = [];
++    if (this.runTime > 40) unlocked.push('lurker');
++    if (this.runTime > 90) unlocked.push('howler', 'stalker');
++    if (this.runTime > 150) unlocked.push('weaver');
++    if (this.runTime > 210) unlocked.push('juggernaut');
++    if (unlocked.length && Math.random() < 0.24) return unlocked[Math.floor(Math.random() * unlocked.length)];
+     const r = Math.random();
+     // Pure swarmers during the gentle first 22 seconds
+     if (this.runTime < 22) {
+@@ -4510,6 +4521,11 @@ export class StriderfallEngine {
+         if (e.aiTimer <= 0) {
+           e.aiTimer = e.phase === 2 ? 2.4 : 3.4;
+           const pattern = Math.random();
++          if (e.phase === 2) {
++            for (let k = 1; k <= 3; k++) {
++              this.spawnZone(e.x + dx * (k / 3), e.z + dz * (k / 3), 3, 0.8 + k * 0.25, Math.round(e.damage * 0.6), 'boss_slam');
++            }
++          }
+           if (e.bossId === 'void_overlord' && pattern < 0.34) {
+             // Void Overlord rift teleport near player with slash rings
+             this.spawnSlashRing(e.x, e.z, 0xc084fc, 0.6, 4.2, 1.3, 0.36);
+@@ -4585,13 +4601,75 @@ export class StriderfallEngine {
+           e.aiTimer = 2.4;
+           this.spawnEnemyOrb(e.x, e.z, nx * 10.5, nz * 10.5, e.damage, 0x86efac);
+         }
++      } else if (e.type === 'stalker') {
++        e.aiTimer -= dt;
++        if (e.aiTimer <= 0 && dist > 5 && dist < 22) {
++          e.aiTimer = 5;
++          this.spawnBurst(e.x, 1.2, e.z, 0xff2a2a, 10, 6);
++          // Reappear on the far side of the player, with room to react
++          e.x = this.playerX + nx * 5;
++          e.z = this.playerZ + nz * 5;
++          this.spawnBurst(e.x, 1.2, e.z, 0xff2a2a, 10, 6);
++          sound.playTeleport();
++        } else {
++          e.x += nx * e.speed * speedMult * dt;
++          e.z += nz * e.speed * speedMult * dt;
++        }
++      } else if (e.type === 'lurker') {
++        e.aiTimer -= dt;
++        if (e.state === 'chase') {
++          e.x += nx * e.speed * speedMult * dt;
++          e.z += nz * e.speed * speedMult * dt;
++          if (dist < 9 && e.aiTimer <= 0) {
++            e.state = 'windup';
++            e.aiTimer = 0.6;
++            this.spawnSlashRing(e.x, e.z, 0xbef264, 0.4, 2, 1.2, 0.5);
++          }
++        } else if (e.state === 'windup') {
++          if (e.aiTimer <= 0) {
++            e.state = 'charge';
++            e.aiTimer = 0.4;
++            e.chargeDirX = nx;
++            e.chargeDirZ = nz;
++          }
++        } else {
++          e.x += e.chargeDirX * 19 * speedMult * dt;
++          e.z += e.chargeDirZ * 19 * speedMult * dt;
++          if (e.aiTimer <= 0) {
++            e.state = 'chase';
++            e.aiTimer = 3;
++          }
++        }
++      } else if (e.type === 'howler' || e.type === 'weaver') {
++        const circle = e.type === 'weaver';
++        const toward = dist > 13 ? 1 : dist < 8 ? -0.7 : 0;
++        const orbit = circle ? (e.id.toString().length % 2 ? 0.8 : -0.8) : 0;
++        e.x += (nx * toward - nz * orbit) * e.speed * speedMult * dt;
++        e.z += (nz * toward + nx * orbit) * e.speed * speedMult * dt;
++        e.aiTimer -= dt;
++        if (e.aiTimer <= 0 && dist < 20) {
++          e.aiTimer = circle ? 2.2 : 3.6;
++          const base = Math.atan2(nz, nx);
++          for (const off of circle ? [0] : [-0.35, 0, 0.35]) {
++            this.spawnEnemyOrb(e.x, e.z, Math.cos(base + off) * 9, Math.sin(base + off) * 9, e.damage, circle ? 0xa855f7 : 0xfb7185);
++          }
++        }
++      } else if (e.type === 'juggernaut') {
++        e.x += nx * e.speed * speedMult * dt;
++        e.z += nz * e.speed * speedMult * dt;
++        e.aiTimer -= dt;
++        if (e.aiTimer <= 0 && dist < 8) {
++          e.aiTimer = 4.5;
++          this.spawnZone(e.x, e.z, 4.6, 1.0, e.damage, 'boss_slam');
++        }
+       } else if (e.type === 'assassin') {
+         // Curve sideways to flank
+         const side = Math.sin(this.runTime * 1.4 + e.animSeed);
+         const dirX = nx - nz * 0.55 * side;
+         const dirZ = nz + nx * 0.55 * side;
+-        e.x += dirX * e.speed * speedMult * dt;
+-        e.z += dirZ * e.speed * speedMult * dt;
++        const dirLen = Math.hypot(dirX, dirZ);
++        e.x += (dirX / dirLen) * e.speed * speedMult * dt;
++        e.z += (dirZ / dirLen) * e.speed * speedMult * dt;
+       } else if (e.type === 'summoner') {
+         if (dist > 14) {
+           e.x += nx * e.speed * speedMult * dt;
+@@ -4631,40 +4709,42 @@ export class StriderfallEngine {
+       e.vx *= Math.max(0, 1 - dt * 8);
+       e.vz *= Math.max(0, 1 - dt * 8);
+ 
+-      // Fast neighbor separation
++      // Neighbor separation: sum all pushes, then apply one capped, dt-scaled step
+       const cx = Math.floor(e.x / cellSize);
+       const cz = Math.floor(e.z / cellSize);
+-      // Check adjacent cells too: same-cell-only separation lets crowds overlap
+-      // at cell borders, then causes visible jitter as they fight for the same spot.
++      let pushX = 0;
++      let pushZ = 0;
+       for (let gx = -1; gx <= 1; gx++) {
+         for (let gz = -1; gz <= 1; gz++) {
+-          const key = (cx + gx + 128) * 512 + (cz + gz + 128);
+-          const bucket = this.spatialGrid.get(key);
++          const bucket = this.spatialGrid.get((cx + gx + 128) * 512 + (cz + gz + 128));
+           if (!bucket) continue;
+-          for (let b = 0; b < bucket.length; b++) {
+-            const o = bucket[b];
++          for (const o of bucket) {
+             if (o === e || o.hp <= 0) continue;
+             const sx = e.x - o.x;
+             const sz = e.z - o.z;
+             const d2 = sx * sx + sz * sz;
+             const minR = e.radius + o.radius;
+             if (d2 >= minR * minR) continue;
+-
+-            // Deterministic direction for exact overlaps; random jitter here
+-            // made enemies twitch differently from frame to frame.
++            // Heavier bodies (bosses, brutes) yield less
++            const share = (o.radius * o.radius) / (e.radius * e.radius + o.radius * o.radius);
+             if (d2 <= 0.0001) {
+-              const angle = ((e.id * 0.754877666 + o.id * 0.569840296) % 1) * Math.PI * 2;
+-              e.x += Math.cos(angle) * 0.12;
+-              e.z += Math.sin(angle) * 0.12;
++              const angle = e.animSeed - o.animSeed;
++              pushX += Math.cos(angle) * minR * share;
++              pushZ += Math.sin(angle) * minR * share;
+               continue;
+             }
+             const d = Math.sqrt(d2);
+-            const push = Math.min(0.55, (minR - d) * 0.32);
+-            e.x += (sx / d) * push;
+-            e.z += (sz / d) * push;
++            pushX += (sx / d) * (minR - d) * share;
++            pushZ += (sz / d) * (minR - d) * share;
+           }
+         }
+       }
++      const pushLen = Math.hypot(pushX, pushZ);
++      if (pushLen > 0.0001) {
++        const step = Math.min(pushLen * (1 - Math.exp(-18 * dt)), 9 * dt);
++        e.x += (pushX / pushLen) * step;
++        e.z += (pushZ / pushLen) * step;
++      }
+ 
+       // Clamp to irregular arena
+       const er = Math.hypot(e.x, e.z);
+@@ -4674,7 +4754,11 @@ export class StriderfallEngine {
+         e.z *= eMaxR / er;
+       }
+ 
+-      e.rotY = Math.atan2(nx, nz);
++      // Face the charge direction while charging, and turn smoothly
++      const charging = e.type === 'charger' && e.state !== 'chase';
++      const targetRot = charging ? Math.atan2(e.chargeDirX, e.chargeDirZ) : Math.atan2(nx, nz);
++      const turn = Math.atan2(Math.sin(targetRot - e.rotY), Math.cos(targetRot - e.rotY));
++      e.rotY += turn * (1 - Math.exp(-12 * dt));
+       const egY = getTerrainHeightAt(e.x, e.z, this.currentMapId);
+       e.bundle.group.position.set(e.x, egY, e.z);
+       e.bundle.group.rotation.y = e.rotY;
+diff --git a/src/game/expansion.ts b/src/game/expansion.ts
+new file mode 100644
+index 0000000..7e7d3c8
+--- /dev/null
++++ b/src/game/expansion.ts
+@@ -0,0 +1,105 @@
++// Landmarks with loot, elite mutations and timed world events
++import * as THREE from 'three';
++import { getTerrainHeightAt } from './types';
++
++interface Cache { x: number; z: number; orb: THREE.Mesh; taken: boolean }
++let caches: Cache[] = [];
++let nextEvent = 75;
++let lastTime = 0;
++
++export function addLandmarks(group: THREE.Group, mapId: any): void {
++  caches = [];
++  const stone = new THREE.MeshLambertMaterial({ color: 0x5d5a57 });
++  const wood = new THREE.MeshLambertMaterial({ color: 0x2b211c });
++  const glow = new THREE.MeshBasicMaterial({ color: 0xffc857 });
++  const box = new THREE.BoxGeometry(1, 1, 1);
++  const put = (mat: THREE.Material, x: number, z: number, w: number, h: number, d: number, tilt = 0, up = 0) => {
++    const m = new THREE.Mesh(box, mat);
++    m.scale.set(w, h, d);
++    m.position.set(x, getTerrainHeightAt(x, z, mapId) + h / 2 + up, z);
++    m.rotation.set(0, Math.random() * Math.PI, tilt);
++    group.add(m);
++  };
++  for (let i = 0; i < 12; i++) {
++    const a = i * 2.39996 + Math.random() * 0.5;
++    const r = 30 + (i / 12) * 90 + Math.random() * 8;
++    const cx = Math.cos(a) * r;
++    const cz = Math.sin(a) * r;
++    const kind = i % 3;
++    for (let k = 0; k < 14; k++) {
++      const t = (k / 14) * Math.PI * 2;
++      if (kind === 0) {
++        // graveyard: crooked headstones
++        put(stone, cx + ((k % 5) - 2) * 2.2, cz + (Math.floor(k / 5) - 1) * 3, 0.8, 1 + Math.random() * 0.6, 0.25, (Math.random() - 0.5) * 0.4);
++      } else if (kind === 1) {
++        // ruin: broken ring of walls with gaps
++        if (k % 4) put(stone, cx + Math.cos(t) * 8, cz + Math.sin(t) * 8, 2.6, 0.8 + Math.random() * 3.2, 0.8);
++      } else {
++        // dead grove: bare trunks and branches
++        const x = cx + Math.cos(t) * (3 + Math.random() * 7);
++        const z = cz + Math.sin(t) * (3 + Math.random() * 7);
++        const h = 3 + Math.random() * 4;
++        put(wood, x, z, 0.4, h, 0.4, (Math.random() - 0.5) * 0.2);
++        put(wood, x, z, 2, 0.18, 0.18, 0.5, h * 0.7);
++      }
++    }
++    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), glow);
++    orb.position.set(cx, getTerrainHeightAt(cx, cz, mapId) + 1.4, cz);
++    group.add(orb);
++    caches.push({ x: cx, z: cz, orb, taken: false });
++  }
++}
++
++export function makeElite(e: any): void {
++  if (e.elite || e.bossId || e.type === 'miniboss' || e.type === 'exploder') return;
++  e.elite = true;
++  e.hp = e.maxHp = e.maxHp * 4;
++  e.damage = Math.round(e.damage * 1.4);
++  e.speed *= 1.12;
++  e.radius *= 1.3;
++  e.xp *= 5;
++  e.gold *= 4;
++  e.bundle.group.scale.multiplyScalar(1.35);
++  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.07, 6, 20), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
++  halo.rotation.x = Math.PI / 2;
++  halo.position.y = 0.1;
++  e.bundle.group.add(halo);
++}
++
++export function updateExpansion(g: any, dt: number): void {
++  if (g.runTime < lastTime) nextEvent = 75;
++  lastTime = g.runTime;
++
++  for (const c of caches) {
++    if (c.taken) continue;
++    c.orb.rotation.y += dt * 2;
++    if (Math.hypot(g.playerX - c.x, g.playerZ - c.z) < 2.2) {
++      c.taken = true;
++      c.orb.visible = false;
++      g.stats.hp = Math.min(g.stats.maxHp, g.stats.hp + g.stats.maxHp * 0.3);
++      g.gainXp(40 + g.runTime * 0.5);
++      g.showBanner('Cache Found', 'Health restored · Bonus XP', '#fbbf24');
++    }
++  }
++
++  if (g.runTime < nextEvent || g.finalSwarmActive) return;
++  nextEvent = g.runTime + 60;
++  const roll = Math.floor(Math.random() * 3);
++  if (roll === 0) {
++    g.showBanner('The Circle Closes', 'Break through the ring', '#ef4444');
++    for (let i = 0; i < 18; i++) {
++      const a = (i / 18) * Math.PI * 2;
++      g.spawnEnemy('swarmer', undefined, g.playerX + Math.cos(a) * 16, g.playerZ + Math.sin(a) * 16);
++    }
++  } else if (roll === 1) {
++    g.showBanner('Elite Hunt', 'Marked horrors approach', '#f97316');
++    for (const type of ['brute', 'assassin', 'spitter']) makeElite(g.spawnEnemy(type));
++  } else {
++    g.showBanner('Blood Rain', 'Keep moving', '#dc2626');
++    for (let i = 0; i < 14; i++) {
++      const x = g.playerX + (Math.random() - 0.5) * 24;
++      const z = g.playerZ + (Math.random() - 0.5) * 24;
++      g.spawnZone(x, z, 3, 1 + i * 0.25, 14, 'boss_slam');
++    }
++  }
++}
+diff --git a/src/game/models.ts b/src/game/models.ts
+index 77d9472..103cc31 100644
+--- a/src/game/models.ts
++++ b/src/game/models.ts
+@@ -808,7 +808,7 @@ function addSpiderLeg(
+  * All 13 enemy archetypes redesigned as distinct non-human silhouettes across
+  * Insectoid Aliens, Undead/Zombies, Industrial Robots, and Eldritch Constructs.
+  */
+-export function buildEnemyModel(type: EnemyType): EnemyMeshBundle {
++function buildBaseEnemyModel(type: EnemyType): EnemyMeshBundle {
+   const r = __enemy(type);
+   applyFresnelRim(r.mainMat, ENEMY_ARCHETYPES[type].colorHex, 0.34, 3.3);
+   attachSkeleton(r, type); return r;
+@@ -2105,3 +2105,35 @@ export function buildArtifactModel(
+   return { group, core, halo };
+ }
+ 
++
++// Horror variants: reshaped base bodies with their own tint, glowing eyes and spines
++const VARIANTS = {
++  stalker: { base: 'assassin', scale: [0.8, 1.45, 0.8], tint: 0xd9d4cc, eye: 0xff2a2a, spines: 0 },
++  lurker: { base: 'swarmer', scale: [1.7, 0.65, 2.1], tint: 0x3f4a2f, eye: 0xbef264, spines: 5 },
++  howler: { base: 'spitter', scale: [0.85, 1.35, 0.85], tint: 0x4a1f2e, eye: 0xfb7185, spines: 3 },
++  juggernaut: { base: 'brute', scale: [1.4, 1.2, 1.4], tint: 0x5b2a2a, eye: 0xf97316, spines: 7 },
++  weaver: { base: 'flyer', scale: [1.3, 0.8, 1.3], tint: 0x1e1b2e, eye: 0xa855f7, spines: 4 },
++} as const;
++
++export function buildEnemyModel(type: Parameters<typeof buildBaseEnemyModel>[0]): ReturnType<typeof buildBaseEnemyModel> {
++  if (!(type in VARIANTS)) return buildBaseEnemyModel(type);
++  const v = VARIANTS[type as keyof typeof VARIANTS];
++  const bundle = buildBaseEnemyModel(v.base);
++  bundle.body.scale.multiply(new THREE.Vector3(...v.scale));
++  bundle.baseColor = v.tint;
++  bundle.mainMat.color.setHex(v.tint);
++  const eyeMat = new THREE.MeshBasicMaterial({ color: v.eye });
++  for (const side of [-0.16, 0.16]) {
++    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), eyeMat);
++    eye.position.set(side, 1.25, 0.48);
++    bundle.body.add(eye);
++  }
++  const boneMat = new THREE.MeshLambertMaterial({ color: 0xcfc6b0 });
++  for (let i = 0; i < v.spines; i++) {
++    const spine = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.55, 5), boneMat);
++    spine.position.set((i % 2 ? 0.18 : -0.18), 1.35 - i * 0.08, -0.2 - i * 0.07);
++    spine.rotation.x = -0.7;
++    bundle.body.add(spine);
++  }
++  return bundle;
++}
+diff --git a/src/game/types.ts b/src/game/types.ts
+index 43cfd88..f7e11c2 100644
+--- a/src/game/types.ts
++++ b/src/game/types.ts
+@@ -29,6 +29,11 @@ export type EvolutionId =
+   | 'prism_beam';
+ 
+ export type EnemyType =
++  | 'stalker'
++  | 'lurker'
++  | 'howler'
++  | 'juggernaut'
++  | 'weaver'
+   | 'swarmer'
+   | 'brute'
+   | 'charger'

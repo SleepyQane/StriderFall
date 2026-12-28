@@ -85,6 +85,7 @@ export function getArmorTexture(baseHex: number, trimHex: number): THREE.CanvasT
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.userData.shared = true;
   TEXTURE_CACHE.set(key, tex);
   return tex;
 }
@@ -141,6 +142,7 @@ export function getClothTexture(baseHex: number, trimHex: number): THREE.CanvasT
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
   TEXTURE_CACHE.set(key, tex);
   return tex;
 }
@@ -244,6 +246,7 @@ export function getFaceTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
   TEXTURE_CACHE.set(key, tex);
   return tex;
 }

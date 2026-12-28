@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Map as MapIcon, Maximize2, Pause, Volume2, VolumeX } from 'lucide-react';
 import { getArenaRadiusAtAngle, HudSnapshot, MinimapData, PLAY_RADIUS } from '../game/types';
-import { formatTime, WeaponIcon } from './GameIcons';
+import { formatTime } from './GameIcons';
+import { WeaponArtwork } from './UpgradeArtwork';
 
 interface GameHUDProps {
   hud: HudSnapshot;
@@ -382,7 +383,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
                   color: w.color,
                 }}
               >
-                <WeaponIcon id={w.id} className="h-5 w-5" />
+                <WeaponArtwork id={w.evolved || w.id} className="h-full w-full object-cover" />
                 <div
                   className="pointer-events-none absolute right-0 bottom-0 left-0 bg-black/55"
                   style={{ height: `${w.cooldownRatio * 100}%` }}

@@ -211,28 +211,33 @@ export function LevelUpModal({
                   </div>
 
                   <div className="mt-4 flex items-center justify-between gap-2 border-t-2 border-[#120a0c] pt-2.5">
-                    <div className="font-display text-xs font-bold" style={{ color: c.accentColor }}>
+                    <div className="font-display text-xs font-bold leading-snug" style={{ color: c.accentColor }}>
                       {c.statSummary}
                     </div>
                   </div>
                 </button>
 
                 {!isEvo && (
-                  <button
-                    type="button"
-                    data-sfx="none"
-                    disabled={!canBanish}
-                    onClick={() => onBanish(c.id)}
-                    title="Banish this upgrade from appearing for the rest of this run"
-                    className={`absolute right-3 bottom-2.5 z-20 flex h-7 items-center gap-1 border-2 px-2 font-display text-[10px] font-bold uppercase transition ${
-                      canBanish
-                        ? 'border-[#120a0c] bg-[#7f1d1d] text-[#fecaca] hover:bg-[#991b1b] hover:text-white'
-                        : 'cursor-not-allowed border-[#120a0c] bg-[#1b1114] text-white/30'
-                    }`}
+                  <div
+                    style={{ borderColor: isPicked ? '#ffffff' : borderColor }}
+                    className="flex items-center justify-end border-x-[3px] border-b-[3px] bg-[#160c0f] px-3 py-1.5"
                   >
-                    <Ban className="h-3 w-3" />
-                    <span>Banish</span>
-                  </button>
+                    <button
+                      type="button"
+                      data-sfx="none"
+                      disabled={!canBanish}
+                      onClick={() => onBanish(c.id)}
+                      title="Banish this upgrade from appearing for the rest of this run"
+                      className={`flex h-7 items-center gap-1 border-2 px-2.5 font-display text-[10px] font-bold uppercase transition ${
+                        canBanish
+                          ? 'border-[#120a0c] bg-[#7f1d1d] text-[#fecaca] hover:bg-[#991b1b] hover:text-white'
+                          : 'cursor-not-allowed border-[#120a0c] bg-[#1b1114] text-white/30'
+                      }`}
+                    >
+                      <Ban className="h-3 w-3" />
+                      <span>Banish</span>
+                    </button>
+                  </div>
                 )}
               </div>
             );

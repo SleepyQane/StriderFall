@@ -83,7 +83,8 @@ export function applyArsenal(weapons: any, evolutions: any, others: any[] = []):
   };
   rewrite(evolutions);
   others.forEach(rewrite);
-  for (const [id, [name, description, pattern, , dmg, cd, range, color]] of Object.entries(ARSENAL)) {
+  for (const [id, [name, description, pattern, , , cd, range, color]] of Object.entries(ARSENAL)) {
+    if (!weapons[id]) continue;
     Object.assign(weapons[id], { name, description, color, accentHex: parseInt(color.slice(1), 16), baseDamage: Math.round(BUDGET[pattern] * cd), baseCooldown: cd, baseRange: range, baseCount: 1, baseArea: 1, tag: pattern.toUpperCase() });
   }
   for (const ev of Object.values<any>(evolutions)) {
@@ -94,33 +95,122 @@ export function applyArsenal(weapons: any, evolutions: any, others: any[] = []):
   }
 }
 
-// The in-game weapon is the icon outline, extruded into 3D
+// The in-game weapon is the icon outline, extruded into 3D and pooled for zero GC / zero per-effect rAF
 const geos = new Map<string, THREE.BufferGeometry>();
+let fallbackGeo: THREE.BufferGeometry | null = null;
 function weaponGeo(shape: string): THREE.BufferGeometry {
   let geo = geos.get(shape);
   if (!geo) {
-    const data = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${SHAPES[shape]}"/></svg>`);
-    geo = new THREE.ExtrudeGeometry(SVGLoader.createShapes(data.paths[0]), { depth: 6, bevelEnabled: false });
-    geo.center();
-    geo.scale(1 / 30, -1 / 30, 1 / 30);
-    geos.set(shape, geo);
+    const d = SHAPES[shape];
+    if (d) {
+      const data = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${d}"/></svg>`);
+      const shapes = data.paths[0] ? SVGLoader.createShapes(data.paths[0]) : [];
+      if (shapes.length > 0) {
+        geo = new THREE.ExtrudeGeometry(shapes, { depth: 6, bevelEnabled: false });
+        geo.center();
+        geo.scale(1 / 30, -1 / 30, 1 / 30);
+        geos.set(shape, geo);
+      }
+    }
+    if (!geo) {
+      if (!fallbackGeo) fallbackGeo = new THREE.BoxGeometry(0.8, 0.8, 0.25);
+      geo = fallbackGeo;
+    }
   }
   return geo;
 }
 
+interface PooledEffect {
+  mesh: THREE.Mesh;
+  mats: [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial];
+  elapsed: number;
+  duration: number;
+  pose: (m: THREE.Mesh, t: number) => void;
+  active: boolean;
+}
+
+const MAX_ARSENAL_EFFECTS = 56;
+const activeEffects: PooledEffect[] = [];
+const freeEffects: PooledEffect[] = [];
+
+function createEffectEntry(shape: string): PooledEffect {
+  const mats: [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial] = [
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: 0x444444, transparent: true, side: THREE.DoubleSide }),
+  ];
+  const mesh = new THREE.Mesh(weaponGeo(shape), mats);
+  mesh.userData.shared = true;
+  mesh.frustumCulled = false;
+  return { mesh, mats, elapsed: 0, duration: 0.3, pose: () => {}, active: false };
+}
+
 function animate(g: any, shape: string, color: number, size: number, ms: number, pose: (m: THREE.Mesh, t: number) => void): void {
-  const mesh = new THREE.Mesh(weaponGeo(shape), [color, new THREE.Color(color).multiplyScalar(0.3).getHex()].map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, side: THREE.DoubleSide })));
-  mesh.scale.setScalar(size);
-  const start = performance.now();
-  const step = () => {
-    const t = Math.min(1, (performance.now() - start) / ms);
-    pose(mesh, t);
-    for (const m of mesh.material as THREE.Material[]) m.opacity = Math.min(1, (1 - t) * 3);
-    if (t < 1 && !g.disposed) requestAnimationFrame(step);
-    else { g.scene.remove(mesh); for (const m of mesh.material as THREE.Material[]) m.dispose(); }
-  };
-  step();
-  g.scene.add(mesh);
+  if (g.disposed) return;
+  let entry: PooledEffect;
+  if (activeEffects.length >= MAX_ARSENAL_EFFECTS) {
+    // Reuse the oldest active effect cleanly to keep frame time capped
+    entry = activeEffects.shift()!;
+  } else {
+    entry = freeEffects.pop() ?? createEffectEntry(shape);
+  }
+  entry.mesh.geometry = weaponGeo(shape);
+  entry.mesh.scale.setScalar(size);
+  entry.mats[0].color.setHex(color);
+  entry.mats[1].color.setHex(color).multiplyScalar(0.3);
+  entry.mats[0].opacity = 1;
+  entry.mats[1].opacity = 1;
+  entry.elapsed = 0;
+  entry.duration = Math.max(0.05, ms / 1000);
+  entry.pose = pose;
+  entry.active = true;
+  entry.pose(entry.mesh, 0);
+  if (entry.mesh.parent !== g.scene) g.scene.add(entry.mesh);
+  activeEffects.push(entry);
+}
+
+/** Steps all active arsenal weapon effects from the main game loop so they pause with the game. */
+export function updateArsenalEffects(dt: number): void {
+  for (let i = activeEffects.length - 1; i >= 0; i--) {
+    const e = activeEffects[i];
+    e.elapsed += dt;
+    const t = Math.min(1, e.elapsed / e.duration);
+    e.pose(e.mesh, t);
+    const alpha = Math.min(1, (1 - t) * 3);
+    e.mats[0].opacity = alpha;
+    e.mats[1].opacity = alpha;
+    if (t >= 1) {
+      e.active = false;
+      e.mesh.parent?.remove(e.mesh);
+      activeEffects.splice(i, 1);
+      freeEffects.push(e);
+    }
+  }
+}
+
+/** Clears active pooled effects on stage change or restart. */
+export function clearArsenalEffects(): void {
+  for (let i = activeEffects.length - 1; i >= 0; i--) {
+    const e = activeEffects[i];
+    e.active = false;
+    e.mesh.parent?.remove(e.mesh);
+    freeEffects.push(e);
+  }
+  activeEffects.length = 0;
+}
+
+/** Disposes cached arsenal geometries and pooled materials when the engine shuts down. */
+export function disposeArsenalEffects(): void {
+  clearArsenalEffects();
+  for (const e of freeEffects) {
+    e.mesh.parent?.remove(e.mesh);
+    e.mats[0].dispose();
+    e.mats[1].dispose();
+  }
+  freeEffects.length = 0;
+  for (const geo of geos.values()) geo.dispose();
+  geos.clear();
+  fallbackGeo?.dispose();
+  fallbackGeo = null;
 }
 
 const ground = (g: any, x: number, z: number) => getTerrainHeightAt(x, z, g.currentMapId);
@@ -148,6 +238,7 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
   if (!near.length) return true;
   g.triggerAttackAnim(0.25);
   const hit = (o: any, mult = 1, kb = 3, sx = px, sz = pz) => {
+    if (!o || o.hp <= 0) return;
     if (w.id === 'frost_nova' || w.id === 'ice_spear') o.freezeTimer = Math.max(o.freezeTimer, 0.8);
     if (w.id === 'thunder_hammer' && !o.bossId && o.hp < o.maxHp * 0.2) mult = 20;
     g.damageEnemy(o, (dmg / (1 + 0.08 * Math.max(0, g.activeWeapons.length - 1))) * mult * (w.evolved ? 1.35 : 1), w.id, kb, sx, sz);
@@ -156,6 +247,7 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
     g.spawnSlashRing(x, z, color, 0.3, r, 1.2, 0.35);
     g.spawnBurst(x, 1, z, color, 10, 7);
     for (const o of [...g.enemies]) {
+      if (!o || o.hp <= 0) continue;
       if (Math.hypot(o.x - x, o.z - z) > r + o.radius) continue;
       if (pull && !o.bossId) { o.x += (x - o.x) * 0.6; o.z += (z - o.z) * 0.6; }
       hit(o, 1, pull ? 0 : 4, x, z);
@@ -229,7 +321,7 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
         });
       }
       for (const o of [...near]) {
-        if (done.has(o)) continue;
+        if (!o || o.hp <= 0 || done.has(o)) continue;
         const off = Math.atan2(o.z - pz, o.x - px) - a;
         const angle = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
         const inside = pattern === 'cone' ? angle < 0.95 : angle < 1.57 && Math.sin(angle) * dist(o) < 1.2 * area + o.radius;
