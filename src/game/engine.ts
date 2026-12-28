@@ -1,3 +1,6 @@
+import { passiveKill, updatePassive } from './passives';
+import { platformAt, platforms } from './types';
+import { celebrateKill, updateField } from './field';
 import { clearArsenalEffects, disposeArsenalEffects, fireArsenal, updateArsenalEffects } from './arsenal';
 import { addLandmarks, disposeExpansion, makeElite, onKill, resetExpansionForStage, updateExpansion } from './expansion';
 import { preloadHeroModels } from './heroModels';
@@ -1668,6 +1671,7 @@ export class StriderfallEngine {
     this.lavaPatches = [];
     this.propObstacles = [];
     this.obstacleGrid.clear();
+    platforms.length = 0;
     this.floatingProps = [];
     this.grassInst = null;
     this.grassBases = [];
@@ -1689,10 +1693,10 @@ export class StriderfallEngine {
 
     this.hemiLight.color.setHex(map.hemiSky);
     this.hemiLight.groundColor.setHex(map.hemiGround);
-    this.hemiLight.intensity = map.hemiIntensity * 0.75;
+    this.hemiLight.intensity = map.hemiIntensity * 0.95;
 
     this.sunLight.color.setHex(map.sunColor);
-    this.sunLight.intensity = map.sunIntensity * 0.65;
+    this.sunLight.intensity = map.sunIntensity * 1.05;
 
     // Gentle opposite sky bounce fill so shaded sides & Graveyard silhouettes remain easy to read
     this.rimLight.color.setHex(isDesert ? 0xd9ecff : isGraveyard ? 0x9ec0e8 : 0xbce0f7);
@@ -2646,6 +2650,8 @@ export class StriderfallEngine {
     this.entityGroup.remove(e.bundle.group);
     this.disposeObjectTree(e.bundle.group);
     onKill(this, e);
+    passiveKill(this);
+    celebrateKill(this, e);
 
     this.kills += 1;
     this.killStreak += 1;
@@ -4053,12 +4059,19 @@ export class StriderfallEngine {
     const galeSpd = this.activeArtifactBuffs.has('zephyr_boots') ? 1.38 : 1;
     const slipSpd = this.slipstreamTimer > 0 ? 1.28 : 1;
     const baseRunSpeed = this.stats.moveSpeed * mapSlow * slipSpd * galeSpd;
-    const targetVx = worldDirX * baseRunSpeed;
-    const targetVz = worldDirZ * baseRunSpeed;
+    // Downhill slide: the steeper the drop ahead, the faster you go
+    const here = getTerrainHeightAt(this.playerX, this.playerZ, this.currentMapId);
+    const ahead = getTerrainHeightAt(this.playerX + worldDirX, this.playerZ + worldDirZ, this.currentMapId);
+    const slope = hasMove ? here - ahead : 0;
+    const slide = 1 + THREE.MathUtils.clamp(slope * 1.6, -0.12, 0.6);
+    const targetVx = worldDirX * baseRunSpeed * slide;
+    const targetVz = worldDirZ * baseRunSpeed * slide;
     const curHorizSpeed = Math.hypot(this.playerVx, this.playerVz);
 
     if (this.isGrounded) {
-      const accel = hasMove ? 17 : 15;
+      // Extra speed bleeds off slowly, so slides and well-timed hops carry momentum
+      const carrying = hasMove && curHorizSpeed > baseRunSpeed * 1.05;
+      const accel = carrying ? 2.5 : hasMove ? 17 : 15;
       this.playerVx = THREE.MathUtils.damp(this.playerVx, targetVx, accel, dt);
       this.playerVz = THREE.MathUtils.damp(this.playerVz, targetVz, accel, dt);
     } else {
@@ -4128,6 +4141,13 @@ export class StriderfallEngine {
       const s = pMaxR / pr;
       this.playerX *= s;
       this.playerZ *= s;
+    }
+
+    // Rock platforms are solid unless you jump high enough to get on top
+    const ledge = platformAt(this.playerX, this.playerZ);
+    if (ledge && getTerrainHeightAt(this.playerX, this.playerZ, this.currentMapId) - (this.prevGroundY + this.playerY) > 0.45) {
+      this.playerX -= this.playerVx * dt;
+      this.playerZ -= this.playerVz * dt;
     }
 
     const speedNow = Math.hypot(this.playerVx, this.playerVz);
@@ -4297,6 +4317,8 @@ export class StriderfallEngine {
 
     // Entities update
     updateExpansion(this, dt);
+    updateField(this, dt);
+    updatePassive(this, dt);
     updateArsenalEffects(dt, this);
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
@@ -5131,7 +5153,23 @@ export class StriderfallEngine {
       const targetRot = charging ? Math.atan2(e.chargeDirX, e.chargeDirZ) : Math.atan2(nx, nz);
       const turn = Math.atan2(Math.sin(targetRot - e.rotY), Math.cos(targetRot - e.rotY));
       e.rotY += turn * (1 - Math.exp(-12 * dt));
-      const egY = getTerrainHeightAt(e.x, e.z, this.currentMapId);
+      // Ground enemies cling to the rim and climb up before they can cross a platform
+      let egY = getTerrainHeightAt(e.x, e.z, this.currentMapId);
+      const rock = platformAt(e.x, e.z);
+      const climber = e as EnemyEntity & { climb?: number };
+      if (rock && !e.bossId && e.type !== 'flyer') {
+        climber.climb = Math.min(rock.h, (climber.climb ?? 0) + 1.3 * dt);
+        if (climber.climb < rock.h) {
+          const cd = Math.hypot(e.x - rock.x, e.z - rock.z) || 1;
+          if (cd < rock.r - 0.15) {
+            e.x = rock.x + ((e.x - rock.x) / cd) * (rock.r - 0.15);
+            e.z = rock.z + ((e.z - rock.z) / cd) * (rock.r - 0.15);
+          }
+          egY = getTerrainHeightAt(e.x, e.z, this.currentMapId) - rock.h + climber.climb;
+        }
+      } else {
+        climber.climb = 0;
+      }
       e.bundle.group.position.set(e.x, egY, e.z);
       e.bundle.group.rotation.y = e.rotY;
       e.bundle.body.position.y =

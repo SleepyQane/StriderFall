@@ -1,3 +1,4 @@
+import { SIGNATURES } from './passives';
 import { applyArsenal } from './arsenal';
 import {
   AchievementDef,
@@ -690,7 +691,7 @@ export const MAPS: Record<MapId, MapDef> = {
     accent: '#5ad16c',
     skyColor: 0x141c24,
     fogColor: 0x2b3a38,
-    fogDensity: 0.011,
+    fogDensity: 0.0072,
     groundBase: '#4c7a38',
     groundAlt: '#3b622c',
     accentHex: 0x5ad16c,
@@ -709,7 +710,7 @@ export const MAPS: Record<MapId, MapDef> = {
     accent: '#f2b144',
     skyColor: 0x2a1210,
     fogColor: 0x5a2e22,
-    fogDensity: 0.011,
+    fogDensity: 0.0072,
     groundBase: '#dab573',
     groundAlt: '#be9151',
     accentHex: 0xf2b144,
@@ -2101,3 +2102,8 @@ export function getMutatorCoinBonus(ids?: MutatorId[]): number {
 }
 
 applyArsenal(WEAPONS, EVOLUTIONS, [CHARACTERS]);
+
+for (const [id, text] of Object.entries(SIGNATURES)) {
+  const hero = (CHARACTERS as Record<string, { passiveLabel: string }>)[id];
+  if (hero) hero.passiveLabel = `${text} · ${hero.passiveLabel}`;
+}

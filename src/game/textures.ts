@@ -142,12 +142,12 @@ export function createGroundPBRMaps(map: MapDef, _maxAnisotropy: number): Ground
       if (isDesert) {
         // Chunky wind-rippled golden sand pixel bands
         const wave = Math.sin((v * 6 + macro * 1.4) * Math.PI * 2) * 0.5 + 0.5;
-        h = wave * 0.6 + macro * 0.25 + clump * 0.15;
+        h = wave * 0.6 + macro * 0.25;
         const shade = 0.8 + h * 0.34;
         ar = clampByte(242 * shade);
         ag = clampByte(226 * shade);
         ab = clampByte(192 * shade);
-        if (clump > 0.93) {
+        if (clump > 2) {
           ar = clampByte(ar - 28);
           ag = clampByte(ag - 28);
           ab = clampByte(ab - 24);
@@ -155,13 +155,13 @@ export function createGroundPBRMaps(map: MapDef, _maxAnisotropy: number): Ground
         rough = clump > 0.9 ? 0.84 : 0.95;
       } else if (isGraveyard) {
         // Chunky dark soil & olive dead-grass moss clusters
-        h = macro * 0.55 + detail * 0.25 + clump * 0.2;
+        h = macro * 0.55 + detail * 0.25;
         const shade = 0.72 + h * 0.42;
         const moss = detail > 0.62 ? 1 : 0;
-        ar = clampByte((moss ? 186 : 196) * shade);
-        ag = clampByte((moss ? 210 : 198) * shade);
-        ab = clampByte((moss ? 176 : 194) * shade);
-        if (clump > 0.95) {
+        ar = clampByte((moss ? 140 : 205) * shade);
+        ag = clampByte((moss ? 222 : 184) * shade);
+        ab = clampByte((moss ? 126 : 146) * shade);
+        if (clump > 2) {
           // Tiny pale stone pebbles
           ar = 195;
           ag = 200;
@@ -170,7 +170,7 @@ export function createGroundPBRMaps(map: MapDef, _maxAnisotropy: number): Ground
         rough = 0.96;
       } else {
         // Forest: rich retro pixel-grass tufts, clover flecks, and olive moss patches
-        h = macro * 0.5 + detail * 0.3 + clump * 0.2;
+        h = macro * 0.5 + detail * 0.3;
         const shade = 0.78 + h * 0.38;
         const warm = macro < 0.36 ? 1 : 0;
         ar = clampByte((warm ? 218 : 198) * shade);

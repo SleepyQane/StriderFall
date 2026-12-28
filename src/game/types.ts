@@ -742,7 +742,16 @@ export function getTerrainPathFactor(x: number, z: number, mapId: MapId): number
  * Mostly flat playable ground with a few large hills, flat-topped plateaus + ramps,
  * and a flat horizon outside the rim (no bowl/dome curve!).
  */
+// Raised rock platforms sit on top of the natural terrain
+export const platforms: Array<{ x: number; z: number; r: number; h: number }> = [];
+export function platformAt(x: number, z: number) {
+  return platforms.find((p) => Math.abs(x - p.x) < p.r && Math.abs(z - p.z) < p.r && Math.hypot(x - p.x, z - p.z) < p.r);
+}
 export function getTerrainHeightAt(x: number, z: number, mapId: MapId): number {
+  return baseTerrainHeightAt(x, z, mapId) + (platformAt(x, z)?.h ?? 0);
+}
+
+function baseTerrainHeightAt(x: number, z: number, mapId: MapId): number {
   const r = Math.hypot(x, z);
   const spawnFlat = smoothstep(10.0, 20.0, r);
 

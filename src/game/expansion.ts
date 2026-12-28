@@ -102,7 +102,18 @@ export function addLandmarks(group: THREE.Group, mapId: any): Array<{ x: number;
 
   // Batch all stone and wood blocks into just 2 InstancedMesh draw calls
   if (stoneMatrices.length > 0) {
-    const stoneGeo = new THREE.BoxGeometry(1, 1, 1);
+    // Weathered slab: rounded shoulders, chipped edges, slight taper
+    const stoneGeo = new THREE.BoxGeometry(1, 1, 1, 6, 6, 1);
+    const sp = stoneGeo.attributes.position;
+    for (let v = 0; v < sp.count; v++) {
+      const x = sp.getX(v);
+      const y = sp.getY(v);
+      const z = sp.getZ(v);
+      const chip = Math.sin(x * 17 + y * 11) * 0.035;
+      const arch = y > 0.2 ? (y - 0.2) * Math.pow(Math.abs(x) * 2, 3) : 0;
+      sp.setXYZ(v, x * (1.08 - (y + 0.5) * 0.18) + chip, y - arch + chip, z * (1 - (y + 0.5) * 0.2));
+    }
+    stoneGeo.computeVertexNormals();
     const stoneMat = new THREE.MeshLambertMaterial({ color: 0x5d5a57 });
     stoneMat.userData.grim = true;
     const stoneInst = new THREE.InstancedMesh(stoneGeo, stoneMat, stoneMatrices.length);
