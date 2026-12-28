@@ -1,3 +1,4 @@
+import { fireArsenal } from './arsenal';
 import { addLandmarks, makeElite, updateExpansion, onKill } from './expansion';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -1347,7 +1348,7 @@ export class StriderfallEngine {
   private rebuildOrbVisuals(): void {
     for (const o of this.orbVisuals) this.vfxGroup.remove(o.mesh);
     this.orbVisuals = [];
-    const orbW = this.activeWeapons.find((w) => w.id === 'arcane_orb');
+    const orbW = undefined as ActiveWeaponState | undefined; // old orbit weapon removed
     if (!orbW) return;
     const count = WEAPONS.arcane_orb.baseCount + orbW.extraCount + this.stats.extraProjectiles;
     for (let i = 0; i < count; i++) {
@@ -1409,7 +1410,6 @@ export class StriderfallEngine {
         w.damageMult *= 1 + 0.1 * mult;
         w.speedMult *= 1 + 0.05 * mult;
         w.areaMult *= 1 + 0.05 * mult;
-        if (w.id === 'arcane_orb') this.rebuildOrbVisuals();
       }
       sound.playSelect();
     } else if (choice.applyKey.startsWith('stat:')) {
@@ -2704,6 +2704,8 @@ export class StriderfallEngine {
     const range = def.baseRange * this.stats.rangeMult * (this.isSynergyActive('arcane') ? 1.18 : 1);
     const launchBaseY = getTerrainHeightAt(this.playerX, this.playerZ, this.currentMapId) + this.playerY;
 
+    if (fireArsenal(this, w, dmg, count, area, range)) return;
+
     switch (w.id) {
       case 'thunder_hammer': {
         this.triggerAttackAnim(0.35);
@@ -2771,6 +2773,47 @@ export class StriderfallEngine {
         break;
       }
 
+      case 'bone_lash':
+      case 'reaping_cross': {
+        this.triggerAttackAnim(0.25);
+        const facing = Math.atan2(this.playerFacingZ, this.playerFacingX);
+        const arms = w.id === 'reaping_cross' ? 4 : count;
+        for (let i = 0; i < arms; i++) {
+          const a = facing + (i / arms) * Math.PI * 2;
+          const dx = Math.cos(a);
+          const dz = Math.sin(a);
+          for (let k = 2; k < range; k += 2) this.spawnSlashRing(this.playerX + dx * k, this.playerZ + dz * k, WEAPONS[w.id].accentHex, 0.2, 1.1, 1, 0.18);
+          for (const o of [...this.enemies]) {
+            const rx = o.x - this.playerX;
+            const rz = o.z - this.playerZ;
+            const along = rx * dx + rz * dz;
+            if (along > 0 && along < range && Math.abs(rx * dz - rz * dx) < 1.3 + o.radius) this.damageEnemy(o, dmg, w.id, 4, this.playerX, this.playerZ);
+          }
+        }
+        break;
+      }
+      case 'blood_leech':
+      case 'hex_burst': {
+        const near = this.enemies.filter((o) => Math.hypot(o.x - this.playerX, o.z - this.playerZ) < range);
+        if (!near.length) break;
+        this.triggerAttackAnim(0.25);
+        const color = WEAPONS[w.id].accentHex;
+        if (w.id === 'blood_leech') {
+          near.sort((a, b) => Math.hypot(a.x - this.playerX, a.z - this.playerZ) - Math.hypot(b.x - this.playerX, b.z - this.playerZ));
+          for (const o of near.slice(0, 1 + count)) {
+            this.spawnBurst(o.x, 1, o.z, color, 8, 5);
+            this.damageEnemy(o, dmg, w.id, 0, this.playerX, this.playerZ);
+          }
+          this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 1 + Math.floor(w.level / 2));
+        } else {
+          const t = near.reduce((a, b) => (b.hp > a.hp ? b : a));
+          this.spawnSlashRing(t.x, t.z, color, 0.4, 4, 1.2, 0.35);
+          for (const o of [...this.enemies]) {
+            if (Math.hypot(o.x - t.x, o.z - t.z) < 4) this.damageEnemy(o, dmg, w.id, 5, t.x, t.z);
+          }
+        }
+        break;
+      }
       case 'fire_wand': {
         this.triggerAttackAnim(0.28);
         const isEvo = w.evolved === 'inferno_storm';
@@ -3594,7 +3637,7 @@ export class StriderfallEngine {
     this.lastTimestamp = timestamp;
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
 
-    if (!this.contextLost) {
+    if (!this.contextLost) try {
       if (this.phase === 'menu') {
         this.updateMenuScene(dt);
       } else if (this.phase === 'playing') {
@@ -3609,6 +3652,8 @@ export class StriderfallEngine {
       } else {
         this.renderer.render(this.scene, this.camera);
       }
+    } catch (err) {
+      console.error('Frame error (game continues):', err);
     }
 
     this.hudTimer += dt;
@@ -4436,7 +4481,7 @@ export class StriderfallEngine {
   }
 
   private updateOrbVisuals(dt: number): void {
-    const orbW = this.activeWeapons.find((w) => w.id === 'arcane_orb');
+    const orbW = undefined as ActiveWeaponState | undefined; // old orbit weapon removed
     if (!orbW || this.orbVisuals.length === 0) return;
     const radius = WEAPONS.arcane_orb.baseRange * orbW.areaMult * this.stats.areaMult;
     const spinSpeed = 3.1 * orbW.speedMult * Math.min(2.2, this.stats.attackSpeedMult);

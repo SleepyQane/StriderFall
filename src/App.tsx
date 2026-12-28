@@ -298,7 +298,7 @@ export default function App() {
                     sound.unlock();
                     handlePlay();
                   }}
-                  className="px-btn flex h-16 min-w-[210px] items-center justify-center gap-3 px-10 font-display text-2xl font-bold uppercase tracking-[0.12em] text-white"
+                  className="px-btn px-btn-blue flex h-16 min-w-[210px] items-center justify-center gap-3 px-10 font-display text-2xl font-bold uppercase tracking-[0.12em] text-white"
                 >
                   <Play className="h-5 w-5 fill-current" />
                   <span className="px-text-stroke">Play</span>

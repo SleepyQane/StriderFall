@@ -72,7 +72,7 @@ export function LevelUpModal({
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
       <div className="flex w-full max-w-5xl flex-col items-center gap-5">
         <div className="text-center">
-          <div className="font-display px-text-stroke-sm text-xs font-bold uppercase tracking-widest text-[#fde047]">
+          <div className="font-display px-text-stroke-sm text-xs font-bold uppercase tracking-widest text-[#d9a441]">
             Level {level} Reached{queueCount > 1 ? ` · ${queueCount} Left` : ''}
           </div>
           <h2 className="font-display px-title-stroke mt-1 text-2xl font-bold uppercase tracking-wide text-white sm:text-4xl">
@@ -84,10 +84,10 @@ export function LevelUpModal({
                 <span
                   key={s.id}
                   style={{
-                    borderColor: s.active ? s.color : '#0b0e12',
+                    borderColor: s.active ? s.color : '#120a0c',
                     color: s.active ? s.color : 'rgba(255,255,255,0.75)',
                   }}
-                  className="border-2 bg-[#161a1f] px-2 py-0.5 text-[11px] font-bold"
+                  className="border-2 bg-[#1b1114] px-2 py-0.5 text-[11px] font-bold"
                 >
                   {s.label} {s.count}/{s.target}
                   {s.active ? ` · ${s.bonus}` : ''}
@@ -104,7 +104,7 @@ export function LevelUpModal({
             const isLegendary = c.rarity === 'legendary' || isEvo;
             const isPicked = pickedId === c.id;
             const isDimmed = pickedId !== null && !isPicked;
-            const borderColor = isEvo ? '#fde047' : rarity.border;
+            const borderColor = isEvo ? '#d9a441' : rarity.border;
             const canBanish = !isEvo && banishesLeft > 0 && pickedId === null;
 
             return (
@@ -114,12 +114,12 @@ export function LevelUpModal({
                   onClick={() => handlePick(c.id)}
                   disabled={pickedId !== null}
                   style={{
-                    backgroundColor: '#1f242a',
+                    backgroundColor: '#241619',
                     borderColor: isPicked ? '#ffffff' : borderColor,
-                    boxShadow: `inset 0 2px 0 rgba(255,255,255,0.16), 0 5px 0 #0b0e12`,
+                    boxShadow: `inset 0 2px 0 rgba(255,255,255,0.16), 0 5px 0 #120a0c`,
                     animationDelay: isPicked ? '0ms' : `${idx * 45}ms`,
                   }}
-                  className={`group relative flex h-full flex-col justify-between overflow-hidden border-[3px] p-4 text-left transition-all duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fde047] ${
+                  className={`group relative flex h-full flex-col justify-between overflow-hidden border-[3px] p-4 text-left transition-all duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a441] ${
                     isPicked
                       ? 'animate-card-select z-10'
                       : isDimmed
@@ -137,11 +137,11 @@ export function LevelUpModal({
                     <div className="flex items-center justify-between text-xs">
                       <span
                         className="font-display px-text-stroke-sm font-bold uppercase tracking-wide"
-                        style={{ color: isEvo ? '#fde047' : rarity.color }}
+                        style={{ color: isEvo ? '#d9a441' : rarity.color }}
                       >
                         {isEvo ? 'Evolution' : rarity.label}
                       </span>
-                      <span className="font-mono-num border border-[#0b0e12] bg-[#14181d] px-1.5 py-0.5 text-[10px] font-bold text-white/80">
+                      <span className="font-mono-num border border-[#120a0c] bg-[#14181d] px-1.5 py-0.5 text-[10px] font-bold text-white/80">
                         [{idx + 1}]
                       </span>
                     </div>
@@ -156,7 +156,7 @@ export function LevelUpModal({
                       />
                       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
                       <div
-                        className="absolute right-2 bottom-2 flex h-7 w-7 items-center justify-center border-2 border-[#0b0e12] bg-[#161a1f]"
+                        className="absolute right-2 bottom-2 flex h-7 w-7 items-center justify-center border-2 border-[#120a0c] bg-[#1b1114]"
                         style={{ color: c.accentColor }}
                       >
                         {c.weaponId ? (
@@ -180,7 +180,7 @@ export function LevelUpModal({
                             : c.category.charAt(0).toUpperCase() + c.category.slice(1)}
                         </span>
                         {c.isExclusive && (
-                          <span className="border border-[#fde047] bg-[#fde047]/20 px-1.5 py-0 text-[10px] font-bold uppercase text-[#fde047]">
+                          <span className="border border-[#d9a441] bg-[#d9a441]/20 px-1.5 py-0 text-[10px] font-bold uppercase text-[#d9a441]">
                             Exclusive
                           </span>
                         )}
@@ -202,7 +202,7 @@ export function LevelUpModal({
                           </div>
                         )}
                         {c.evolutionHint && (
-                          <div className="text-[10px] font-bold text-[#fde047]">
+                          <div className="text-[10px] font-bold text-[#d9a441]">
                             {c.evolutionHint}
                           </div>
                         )}
@@ -210,7 +210,7 @@ export function LevelUpModal({
                     )}
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-2 border-t-2 border-[#0b0e12] pt-2.5">
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t-2 border-[#120a0c] pt-2.5">
                     <div className="font-display text-xs font-bold" style={{ color: c.accentColor }}>
                       {c.statSummary}
                     </div>
@@ -226,8 +226,8 @@ export function LevelUpModal({
                     title="Banish this upgrade from appearing for the rest of this run"
                     className={`absolute right-3 bottom-2.5 z-20 flex h-7 items-center gap-1 border-2 px-2 font-display text-[10px] font-bold uppercase transition ${
                       canBanish
-                        ? 'border-[#0b0e12] bg-[#7f1d1d] text-[#fecaca] hover:bg-[#991b1b] hover:text-white'
-                        : 'cursor-not-allowed border-[#0b0e12] bg-[#161a1f] text-white/30'
+                        ? 'border-[#120a0c] bg-[#7f1d1d] text-[#fecaca] hover:bg-[#991b1b] hover:text-white'
+                        : 'cursor-not-allowed border-[#120a0c] bg-[#1b1114] text-white/30'
                     }`}
                   >
                     <Ban className="h-3 w-3" />
@@ -248,12 +248,12 @@ export function LevelUpModal({
             className={`flex h-10 items-center gap-2 px-4 font-display text-xs font-bold uppercase transition ${
               rerollsLeft > 0 && pickedId === null
                 ? 'px-btn-blue text-white'
-                : 'cursor-not-allowed border-2 border-[#0b0e12] bg-[#1f242a] text-white/35'
+                : 'cursor-not-allowed border-2 border-[#120a0c] bg-[#241619] text-white/35'
             }`}
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Reroll [R]</span>
-            <span className="font-mono-num border border-[#0b0e12] bg-black/40 px-1.5 py-0.5 text-[11px] text-[#fde047]">
+            <span className="font-mono-num border border-[#120a0c] bg-black/40 px-1.5 py-0.5 text-[11px] text-[#d9a441]">
               {rerollsLeft}
             </span>
           </button>
@@ -261,7 +261,7 @@ export function LevelUpModal({
           <div className="px-panel-soft flex h-10 items-center gap-2 px-4 font-display text-xs font-bold uppercase text-white/80">
             <Ban className="h-3.5 w-3.5 text-rose-400" />
             <span>Banish</span>
-            <span className="font-mono-num border border-[#0b0e12] bg-black/40 px-1.5 py-0.5 text-[11px] text-white">
+            <span className="font-mono-num border border-[#120a0c] bg-black/40 px-1.5 py-0.5 text-[11px] text-white">
               {banishesLeft}
             </span>
           </div>

@@ -103,7 +103,7 @@ export interface GroundPBRMaps {
  * loamy moss soil + pebbles) with quantized palette ramps.
  */
 export function createGroundPBRMaps(map: MapDef, _maxAnisotropy: number): GroundPBRMaps {
-  const size = 48;
+  const size = 256;
   const isDesert = map.id === 'volcanic_wasteland';
   const isGraveyard = map.id === 'frozen_abyss' || map.id === 'corrupted_void';
   const seed = isDesert ? 202 : isGraveyard ? 303 : 101;
@@ -129,7 +129,8 @@ export function createGroundPBRMaps(map: MapDef, _maxAnisotropy: number): Ground
       const idx = i * 4;
 
       const macro = tileableFbm(u, v, 4, 2, seed);
-      const clump = hash2(x, y, size, seed + 71);
+      const clump = tileableValueNoise(u, v, 64, seed + 71);
+      const path = Math.abs(tileableFbm(u, v, 3, 3, seed + 900) - 0.5); // winding dirt trails
       const detail = tileableValueNoise(u, v, 12, seed + 313);
 
       let h = 0.5;
@@ -141,7 +142,7 @@ export function createGroundPBRMaps(map: MapDef, _maxAnisotropy: number): Ground
       if (isDesert) {
         // Chunky wind-rippled golden sand pixel bands
         const wave = Math.sin((v * 6 + macro * 1.4) * Math.PI * 2) * 0.5 + 0.5;
-        h = quantize(wave * 0.6 + macro * 0.25 + clump * 0.15, 5);
+        h = wave * 0.6 + macro * 0.25 + clump * 0.15;
         const shade = 0.8 + h * 0.34;
         ar = clampByte(242 * shade);
         ag = clampByte(226 * shade);
@@ -154,7 +155,7 @@ export function createGroundPBRMaps(map: MapDef, _maxAnisotropy: number): Ground
         rough = clump > 0.9 ? 0.84 : 0.95;
       } else if (isGraveyard) {
         // Chunky dark soil & olive dead-grass moss clusters
-        h = quantize(macro * 0.55 + detail * 0.25 + clump * 0.2, 5);
+        h = macro * 0.55 + detail * 0.25 + clump * 0.2;
         const shade = 0.72 + h * 0.42;
         const moss = detail > 0.62 ? 1 : 0;
         ar = clampByte((moss ? 186 : 196) * shade);
@@ -169,7 +170,7 @@ export function createGroundPBRMaps(map: MapDef, _maxAnisotropy: number): Ground
         rough = 0.96;
       } else {
         // Forest: rich retro pixel-grass tufts, clover flecks, and olive moss patches
-        h = quantize(macro * 0.5 + detail * 0.3 + clump * 0.2, 5);
+        h = macro * 0.5 + detail * 0.3 + clump * 0.2;
         const shade = 0.78 + h * 0.38;
         const warm = macro < 0.36 ? 1 : 0;
         ar = clampByte((warm ? 218 : 198) * shade);
@@ -188,6 +189,12 @@ export function createGroundPBRMaps(map: MapDef, _maxAnisotropy: number): Ground
         rough = 0.95;
       }
 
+      if (path < 0.035) {
+        const t = 1 - path / 0.035;
+        ar = clampByte(ar * (1 - 0.3 * t));
+        ag = clampByte(ag * (1 - 0.42 * t));
+        ab = clampByte(ab * (1 - 0.45 * t));
+      }
       heights[i] = Math.max(0, Math.min(1, h));
       aImg.data[idx] = ar;
       aImg.data[idx + 1] = ag;
@@ -227,7 +234,7 @@ export function createRockPBRMaps(
   style: 'forest' | 'desert' | 'graveyard',
   _maxAnisotropy: number
 ): RockPBRMaps {
-  const size = 48;
+  const size = 256;
   const seed = style === 'desert' ? 611 : style === 'graveyard' ? 722 : 505;
   const heights = new Float32Array(size * size);
 
@@ -253,7 +260,7 @@ export function createRockPBRMaps(
       const macro = tileableFbm(u, v, 4, 2, seed);
       const speck = hash2(x, y, size, seed + 409);
       const strata = style === 'desert' ? Math.sin((v * 5 + macro * 0.6) * Math.PI * 2) * 0.5 + 0.5 : macro;
-      const h = quantize(macro * 0.45 + strata * 0.35 + speck * 0.2, 5);
+      const h = macro * 0.45 + strata * 0.35 + speck * 0.2;
       const shade = 0.72 + h * 0.42;
 
       const moss = style === 'forest' && macro > 0.6 && y < size * 0.42 ? 1 : 0;
@@ -290,7 +297,7 @@ export function createRockPBRMaps(
 export function createStoneBrickTexture(
   style: 'forest' | 'desert' | 'graveyard'
 ): THREE.CanvasTexture {
-  const size = 48;
+  const size = 256;
   const seed = style === 'desert' ? 811 : style === 'graveyard' ? 913 : 707;
   const canvas = document.createElement('canvas');
   canvas.width = size;

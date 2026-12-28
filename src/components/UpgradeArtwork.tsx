@@ -1,3 +1,5 @@
+import { ARSENAL, itemIcon } from '../game/arsenal';
+import { ArsenalArt } from './ArsenalArt';
 import { useEffect, useState } from 'react';
 import { render3DArtwork } from '../game/weaponArtRenderer';
 import { CharacterId, EvolutionId, UpgradeChoice, WeaponId } from '../game/types';
@@ -12,7 +14,22 @@ function getArtKey(choice: UpgradeChoice): string {
   return 'stat_dmg';
 }
 
-export function WeaponArtwork({
+export function WeaponArtwork(props: { id: WeaponId | EvolutionId | string; className?: string }) {
+  const entry = ARSENAL[props.id];
+  if (entry) return <ArsenalArt shape={entry[3]} color={entry[7]} className={props.className ?? 'w-full h-full object-cover'} />;
+  if (!String(props.id).startsWith('biome_')) {
+    const [shape, color] = itemIcon(String(props.id));
+    return <ArsenalArt shape={shape} color={color} className={props.className ?? 'w-full h-full object-cover'} />;
+  }
+  return (
+    <span className={`relative block overflow-hidden ${props.className ?? 'w-full h-full'}`}>
+      <LegacyArtwork id={props.id} className="h-full w-full object-cover" />
+      <span className="art-frame pointer-events-none absolute inset-0" />
+    </span>
+  );
+}
+
+function LegacyArtwork({
   id,
   className = 'w-full h-full object-cover',
 }: {
@@ -33,7 +50,7 @@ export function WeaponArtwork({
   if (!src) {
     return (
       <div className={`flex items-center justify-center bg-[#121922] ${className}`}>
-        <div className="h-8 w-8 rounded-full border-2 border-white/15 border-t-[#fbbf24] animate-spin" />
+        <div className="h-8 w-8 rounded-full border-2 border-white/15 border-t-[#c98a2e] animate-spin" />
       </div>
     );
   }

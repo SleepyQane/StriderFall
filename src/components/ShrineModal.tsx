@@ -89,7 +89,7 @@ export function ShrineModal({ choices, onSelect }: ShrineModalProps) {
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
       <div className="flex w-full max-w-4xl flex-col items-center gap-5">
         <div className="text-center">
-          <div className="font-display px-text-stroke-sm text-xs font-bold uppercase tracking-widest text-[#38bdf8]">
+          <div className="font-display px-text-stroke-sm text-xs font-bold uppercase tracking-widest text-[#d4625a]">
             Charge Shrine Awakened
           </div>
           <h2 className="font-display px-title-stroke mt-1 text-2xl font-bold uppercase tracking-wide text-white sm:text-4xl">
@@ -110,9 +110,9 @@ export function ShrineModal({ choices, onSelect }: ShrineModalProps) {
                 onClick={() => handlePick(c.id)}
                 disabled={pickedId !== null}
                 style={{
-                  backgroundColor: '#1f242a',
+                  backgroundColor: '#241619',
                   borderColor: isPicked ? '#ffffff' : rarity.border,
-                  boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.16), 0 5px 0 #0b0e12',
+                  boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.16), 0 5px 0 #120a0c',
                 }}
                 className={`group flex flex-col items-center gap-4 border-[3px] px-5 py-6 text-center transition duration-100 ${
                   isPicked
@@ -126,7 +126,7 @@ export function ShrineModal({ choices, onSelect }: ShrineModalProps) {
                   <span className="font-display px-text-stroke-sm" style={{ color: rarity.color }}>
                     {rarity.label}
                   </span>
-                  <span className="font-mono-num border border-[#0b0e12] bg-[#14181d] px-1.5 py-0.5 text-white/80">
+                  <span className="font-mono-num border border-[#120a0c] bg-[#14181d] px-1.5 py-0.5 text-white/80">
                     [{idx + 1}]
                   </span>
                 </div>

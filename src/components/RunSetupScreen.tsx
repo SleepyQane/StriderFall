@@ -57,9 +57,9 @@ const STEPS: Array<{ id: SetupStep; num: string; label: string }> = [
 ];
 
 const MODE_ACCENTS: Record<GameModeId, string> = {
-  classic: '#fbbf24',
+  classic: '#c98a2e',
   daily: '#2dd4bf',
-  endless: '#38bdf8',
+  endless: '#d4625a',
   boss_rush: '#f43f5e',
   challenge: '#e879f9',
 };
@@ -74,7 +74,7 @@ export function RunSetupScreen({
   const [step, setStep] = useState<SetupStep>('character');
 
   useEffect(() => {
-    onStepChange?.(step);
+    onStepChange?.(step === 'biome' ? 'character' : step);
   }, [step, onStepChange]);
 
   const daily = getDailyChallengeInfo();
@@ -113,7 +113,7 @@ export function RunSetupScreen({
       if (!charUnlocked) return;
       setStep('biome');
     } else if (step === 'biome') {
-      setStep('mode');
+      onStartRun();
     } else {
       onStartRun();
     }
@@ -124,7 +124,7 @@ export function RunSetupScreen({
   return (
     <div className="pointer-events-none fixed inset-0 z-30 flex flex-col">
       {/* Top Navigation & Sequential Step Breadcrumb */}
-      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-3 border-b-[3px] border-[#0b0e12] bg-[#1f242a]/95 px-4 py-2.5 shadow-[0_3px_0_rgba(0,0,0,0.45)] sm:px-6">
+      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-3 border-b-[3px] border-[#120a0c] bg-[#241619]/95 px-4 py-2.5 shadow-[0_3px_0_rgba(0,0,0,0.45)] sm:px-6">
         <div className="flex items-center gap-2.5">
           <button
             onClick={goPrev}
@@ -135,7 +135,7 @@ export function RunSetupScreen({
           </button>
 
           <nav aria-label="Run setup steps" className="flex items-center gap-1.5">
-            {STEPS.map((s, idx) => {
+            {STEPS.filter((s) => s.id !== 'mode').map((s, idx) => {
               const isCurrent = s.id === step;
               const isDone = idx < stepIndex;
               return (
@@ -154,9 +154,9 @@ export function RunSetupScreen({
                   }`}
                 >
                   <span
-                    className={`flex h-4 w-4 items-center justify-center border border-[#0b0e12] text-[10px] font-bold ${
+                    className={`flex h-4 w-4 items-center justify-center border border-[#120a0c] text-[10px] font-bold ${
                       isCurrent
-                        ? 'bg-[#fde047] text-[#0b0e12]'
+                        ? 'bg-[#d9a441] text-[#120a0c]'
                         : isDone
                         ? 'bg-[#4ade80] text-[#052e16]'
                         : 'bg-black/40 text-white/80'
@@ -179,7 +179,7 @@ export function RunSetupScreen({
             <Swords className="h-3.5 w-3.5" />
             <span>{selectedMode.name}</span>
           </div>
-          <div className="px-panel-soft font-mono-num flex h-9 items-center gap-2 px-3 text-sm font-bold text-[#fde047]">
+          <div className="px-panel-soft font-mono-num flex h-9 items-center gap-2 px-3 text-sm font-bold text-[#d9a441]">
             <Coins className="h-4 w-4" />
             <span className="px-text-stroke-sm">{save.coins}</span>
           </div>
@@ -191,7 +191,7 @@ export function RunSetupScreen({
         <div className="flex min-h-0 flex-1 flex-col items-stretch justify-between gap-4 p-4 md:flex-row md:items-center md:p-6">
           {/* LEFT: Beveled Stone Grid of Hero Tiles */}
           <div className="px-panel pointer-events-auto flex max-h-[42vh] w-full flex-col md:max-h-[78vh] md:w-[320px] lg:w-[356px]">
-            <div className="flex items-center justify-between border-b-[3px] border-[#0b0e12] bg-[#161a1f] px-4 py-2.5">
+            <div className="flex items-center justify-between border-b-[3px] border-[#120a0c] bg-[#1b1114] px-4 py-2.5">
               <div>
                 <h1 className="font-display px-text-stroke-sm text-sm font-bold uppercase tracking-wider text-white sm:text-base">
                   Character Selection
@@ -211,21 +211,21 @@ export function RunSetupScreen({
                     key={ch.id}
                     onClick={() => selectCharPreview(ch.id)}
                     style={{
-                      borderColor: selected ? '#ffffff' : '#0b0e12',
+                      borderColor: selected ? '#ffffff' : '#120a0c',
                       boxShadow: selected
-                        ? `inset 0 0 0 2px ${ch.color}, 0 0 0 2px #0b0e12`
+                        ? `inset 0 0 0 2px ${ch.color}, 0 0 0 2px #120a0c`
                         : 'inset 0 2px 0 rgba(255,255,255,0.12)',
                     }}
                     className={`relative flex flex-col items-center justify-between border-[3px] p-2 text-center transition ${
                       selected
-                        ? 'bg-[#2c343d] -translate-y-0.5'
+                        ? 'bg-[#3a1f24] -translate-y-0.5'
                         : unlocked
                         ? 'bg-[#171b21] hover:bg-[#242a33]'
                         : 'bg-[#111419] opacity-80 hover:opacity-100'
                     }`}
                   >
                     <div
-                      className="flex h-12 w-full items-center justify-center border-2 border-[#0b0e12]"
+                      className="flex h-12 w-full items-center justify-center border-2 border-[#120a0c]"
                       style={{
                         backgroundColor: unlocked ? `${ch.color}28` : '#0b0d10',
                         color: unlocked ? ch.color : '#64748b',
@@ -234,21 +234,21 @@ export function RunSetupScreen({
                       {unlocked ? (
                         <WeaponIcon id={ch.startingWeapon} className="h-6 w-6" />
                       ) : (
-                        <Lock className="h-5 w-5 text-[#fde047]" />
+                        <Lock className="h-5 w-5 text-[#d9a441]" />
                       )}
                     </div>
                     <span className="px-text-stroke-sm font-display mt-1.5 w-full truncate text-[10px] font-bold text-white">
                       {ch.name.split(' ')[0]}
                     </span>
                     {!unlocked && (
-                      <span className="font-mono-num text-[9px] font-bold text-[#fde047]">
+                      <span className="font-mono-num text-[9px] font-bold text-[#d9a441]">
                         {ch.unlockCost}g
                       </span>
                     )}
                     {selected && (
                       <span
-                        className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center border-2 border-[#0b0e12] text-[#0b0e12]"
-                        style={{ backgroundColor: '#fde047' }}
+                        className="absolute -top-2 -right-2 flex h-5 w-5 items-center justify-center border-2 border-[#120a0c] text-[#120a0c]"
+                        style={{ backgroundColor: '#d9a441' }}
                       >
                         <Check className="h-3 w-3 stroke-[3]" />
                       </span>
@@ -266,9 +266,9 @@ export function RunSetupScreen({
           <div className="px-panel pointer-events-auto flex max-h-[44vh] w-full flex-col overflow-hidden md:max-h-[78vh] md:w-[330px] lg:w-[360px]">
             <div className="panel-scroll flex flex-1 flex-col gap-3.5 overflow-y-auto p-4">
               {/* Header row with square icon */}
-              <div className="flex items-center gap-3 border-b-2 border-[#0b0e12] pb-3">
+              <div className="flex items-center gap-3 border-b-2 border-[#120a0c] pb-3">
                 <div
-                  className="flex h-16 w-16 shrink-0 items-center justify-center border-[3px] border-[#0b0e12]"
+                  className="flex h-16 w-16 shrink-0 items-center justify-center border-[3px] border-[#120a0c]"
                   style={{ backgroundColor: `${selectedChar.color}28`, color: selectedChar.color }}
                 >
                   <WeaponIcon id={selectedChar.startingWeapon} className="h-8 w-8" />
@@ -291,8 +291,8 @@ export function RunSetupScreen({
               </p>
 
               {/* Starting Weapon Block */}
-              <div className="flex items-center gap-3 border-2 border-[#0b0e12] bg-[#161a1f] p-2.5">
-                <div className="relative h-14 w-20 shrink-0 overflow-hidden border-2 border-[#0b0e12] bg-[#0b0d10]">
+              <div className="flex items-center gap-3 border-2 border-[#120a0c] bg-[#1b1114] p-2.5">
+                <div className="relative h-14 w-20 shrink-0 overflow-hidden border-2 border-[#120a0c] bg-[#0b0d10]">
                   <WeaponArtwork
                     id={selectedChar.startingWeapon}
                     className="h-full w-full object-cover"
@@ -309,8 +309,8 @@ export function RunSetupScreen({
               </div>
 
               {/* Passive Block */}
-              <div className="border-2 border-[#0b0e12] bg-[#161a1f] px-3 py-2">
-                <div className="text-[10px] font-bold uppercase tracking-wide text-[#fde047]">
+              <div className="border-2 border-[#120a0c] bg-[#1b1114] px-3 py-2">
+                <div className="text-[10px] font-bold uppercase tracking-wide text-[#d9a441]">
                   Passive
                 </div>
                 <div className="text-xs font-bold text-white">{selectedChar.passiveLabel}</div>
@@ -324,7 +324,7 @@ export function RunSetupScreen({
                   ['SPD', selectedChar.stats.moveSpeed.toFixed(1)],
                   ['CD', `${startingWeapon.baseCooldown.toFixed(1)}s`],
                 ].map(([k, v]) => (
-                  <div key={k} className="border-2 border-[#0b0e12] bg-[#161a1f] py-1.5">
+                  <div key={k} className="border-2 border-[#120a0c] bg-[#1b1114] py-1.5">
                     <div className="text-[9px] font-bold text-white/55">{k}</div>
                     <div className="font-mono-num text-xs font-bold text-white">{v}</div>
                   </div>
@@ -333,7 +333,7 @@ export function RunSetupScreen({
 
               {exclusiveWeapons.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] font-bold uppercase text-[#fde047]">Exclusive:</span>
+                  <span className="text-[10px] font-bold uppercase text-[#d9a441]">Exclusive:</span>
                   {exclusiveWeapons.map((ew) => (
                     <span
                       key={ew.id}
@@ -348,7 +348,7 @@ export function RunSetupScreen({
               )}
             </div>
 
-            <div className="border-t-[3px] border-[#0b0e12] bg-[#161a1f] p-3">
+            <div className="border-t-[3px] border-[#120a0c] bg-[#1b1114] p-3">
               {!charUnlocked ? (
                 <button
                   onClick={unlockSelectedChar}
@@ -356,7 +356,7 @@ export function RunSetupScreen({
                   className={`flex h-12 w-full items-center justify-center gap-2 font-display text-sm font-bold uppercase ${
                     canAffordChar
                       ? 'px-btn-gold'
-                      : 'cursor-not-allowed border-[3px] border-[#0b0e12] bg-[#2a2f36] text-white/40'
+                      : 'cursor-not-allowed border-[3px] border-[#120a0c] bg-[#2a2f36] text-white/40'
                   }`}
                 >
                   <Lock className="h-4 w-4" />
@@ -378,89 +378,43 @@ export function RunSetupScreen({
         </div>
       )}
 
-      {/* SCREEN 2: BIOME / LEVEL SELECTION */}
+      {/* SCREEN 2: BIOME list in the same spot as the hero list; hero stays visible */}
       {step === 'biome' && (
-        <div className="flex min-h-0 flex-1 flex-col justify-between overflow-hidden">
-          <div className="pointer-events-none p-5 sm:p-7">
-            <div className="px-panel w-fit px-5 py-3.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#f7cf6c]">
-                Choose Arena Biome
-              </div>
-              <h1
-                className="font-display px-text-stroke mt-0.5 text-2xl font-bold uppercase sm:text-4xl"
-                style={{ color: selectedMap.accent }}
+        <div className="flex min-h-0 flex-1 flex-col justify-end p-4 md:justify-center md:p-6">
+          <div className="px-panel pointer-events-auto flex max-h-[60vh] w-full flex-col gap-2 overflow-y-auto p-3 md:w-[340px]">
+            <h1 className="font-display text-sm font-bold uppercase text-white">Choose Biome</h1>
+            {MAP_LIST.map((m) => (
+              <button
+                key={m.id}
+                onClick={() => onUpdate({ ...save, selectedMap: m.id as MapId })}
+                className={`border-[3px] p-3 text-left ${save.selectedMap === m.id ? 'border-white bg-[#3a1f24]' : 'border-[#120a0c] bg-[#1b1114]'}`}
               >
-                {selectedMap.name}
-              </h1>
-              <p className="mt-1 max-w-md text-xs text-white/85 sm:text-sm">
-                {selectedMap.description}
-              </p>
+                <div className="font-display text-sm font-bold uppercase" style={{ color: m.accent }}>{m.name}</div>
+                <div className="mt-1 text-[11px] text-white/70">Boss: {BOSSES[m.bossId].name}</div>
+              </button>
+            ))}
+            <h2 className="font-display text-sm font-bold uppercase text-white">Difficulty</h2>
+            <div className="grid grid-cols-3 gap-2">
+              {(['normal', 'hard', 'nightmare'] as DifficultyId[]).map((d) => (
+                <button
+                  key={d}
+                  onClick={() => onUpdate({ ...save, selectedDifficulty: d })}
+                  className={`border-[3px] p-2 text-[11px] font-bold uppercase text-white ${save.selectedDifficulty === d ? 'border-white bg-[#3a1f24]' : 'border-[#120a0c] bg-[#1b1114]'}`}
+                >
+                  {d}
+                </button>
+              ))}
             </div>
-          </div>
-
-          <div className="pointer-events-auto border-t-[3px] border-[#0b0e12] bg-[#1f242a]/96 px-4 py-4 sm:px-7">
-            <div className="mx-auto grid max-w-6xl grid-cols-1 gap-3.5 sm:grid-cols-3">
-              {MAP_LIST.map((m) => {
-                const selected = save.selectedMap === m.id;
-                const boss = BOSSES[m.bossId];
-                const hazard =
-                  m.id === 'volcanic_wasteland'
-                    ? 'Sand dunes & sandstone towers'
-                    : m.id === 'frozen_abyss' || m.id === 'corrupted_void'
-                    ? 'Belltower & 4 crimson beacons'
-                    : 'Castle towers & mossy hills';
-
-                return (
-                  <button
-                    key={m.id}
-                    onClick={() => onUpdate({ ...save, selectedMap: m.id as MapId })}
-                    style={{ borderColor: selected ? '#ffffff' : '#0b0e12' }}
-                    className={`group flex flex-col overflow-hidden border-[3px] text-left shadow-[0_4px_0_rgba(0,0,0,0.55)] transition ${
-                      selected
-                        ? 'bg-[#2c343d] -translate-y-0.5'
-                        : 'bg-[#161a1f] hover:-translate-y-0.5 hover:bg-[#232931]'
-                    }`}
-                  >
-                    <div className="relative h-28 w-full overflow-hidden border-b-[3px] border-[#0b0e12] bg-[#0b0d10] sm:h-32">
-                      <WeaponArtwork
-                        id={`biome_${m.id}`}
-                        className="block h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                      {selected && (
-                        <div className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center border-2 border-[#0b0e12] bg-[#fde047] text-[#0b0e12]">
-                          <Check className="h-4 w-4 stroke-[3]" />
-                        </div>
-                      )}
-                      <div
-                        className="font-display px-text-stroke-sm absolute bottom-2 left-3 text-base font-bold uppercase"
-                        style={{ color: m.accent }}
-                      >
-                        {m.name}
-                      </div>
-                    </div>
-                    <div className="flex flex-1 flex-col justify-between p-3">
-                      <div className="text-xs font-bold text-white">Boss: {boss.name}</div>
-                      <div className="mt-1 flex items-center justify-between text-[11px] text-white/70">
-                        <span>{hazard}</span>
-                        {selected && (
-                          <span className="font-display text-[10px] font-bold uppercase text-[#fde047]">
-                            Active
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            <button onClick={goNext} className="border-[3px] border-[#120a0c] bg-[#8e1f2b] p-3 font-bold uppercase text-white">
+              Start Run
+            </button>
           </div>
         </div>
       )}
 
       {/* SCREEN 3: DIFFICULTY, RUN LENGTH & LAUNCH */}
       {step === 'mode' && (
-        <div className="pointer-events-auto flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#161a1f]/95 px-4 py-6 sm:px-7">
+        <div className="pointer-events-auto flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#1b1114]/95 px-4 py-6 sm:px-7">
           <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
             <div>
               <h1 className="font-display px-text-stroke text-2xl font-bold uppercase text-white sm:text-3xl">
@@ -487,15 +441,15 @@ export function RunSetupScreen({
                       <button
                         key={d}
                         onClick={() => onUpdate({ ...save, selectedDifficulty: d })}
-                        style={{ borderColor: active ? '#ffffff' : '#0b0e12' }}
+                        style={{ borderColor: active ? '#ffffff' : '#120a0c' }}
                         className={`flex flex-col items-center border-[3px] px-2.5 py-4 text-center transition ${
                           active
-                            ? 'bg-[#2c343d] text-white -translate-y-0.5'
-                            : 'bg-[#161a1f] text-white/75 hover:bg-[#232931] hover:text-white'
+                            ? 'bg-[#3a1f24] text-white -translate-y-0.5'
+                            : 'bg-[#1b1114] text-white/75 hover:bg-[#2e1a1f] hover:text-white'
                         }`}
                       >
                         <div
-                          className="mb-2 flex h-10 w-10 items-center justify-center border-2 border-[#0b0e12]"
+                          className="mb-2 flex h-10 w-10 items-center justify-center border-2 border-[#120a0c]"
                           style={{ backgroundColor: `${accent}26`, color: accent }}
                         >
                           <Icon className="h-5 w-5" />
@@ -528,18 +482,18 @@ export function RunSetupScreen({
                           <button
                             key={len}
                             onClick={() => onUpdate({ ...save, selectedRunLength: len })}
-                            style={{ borderColor: active ? '#ffffff' : '#0b0e12' }}
+                            style={{ borderColor: active ? '#ffffff' : '#120a0c' }}
                             className={`flex flex-col items-center border-[3px] px-2.5 py-4 text-center transition ${
                               active
-                                ? 'bg-[#2c343d] text-white -translate-y-0.5'
-                                : 'bg-[#161a1f] text-white/75 hover:bg-[#232931] hover:text-white'
+                                ? 'bg-[#3a1f24] text-white -translate-y-0.5'
+                                : 'bg-[#1b1114] text-white/75 hover:bg-[#2e1a1f] hover:text-white'
                             }`}
                           >
                             <div
-                              className="mb-2 flex h-10 w-10 items-center justify-center border-2 border-[#0b0e12]"
+                              className="mb-2 flex h-10 w-10 items-center justify-center border-2 border-[#120a0c]"
                               style={{
-                                backgroundColor: active ? '#fde04730' : 'rgba(255,255,255,0.06)',
-                                color: active ? '#fde047' : '#cbd5e1',
+                                backgroundColor: active ? '#d9a44130' : 'rgba(255,255,255,0.06)',
+                                color: active ? '#d9a441' : '#cbd5e1',
                               }}
                             >
                               <Clock className="h-5 w-5" />
@@ -565,7 +519,7 @@ export function RunSetupScreen({
                     </p>
                   </div>
                 ) : (
-                  <div className="flex h-full flex-col justify-center border-2 border-[#0b0e12] bg-[#161a1f] p-4">
+                  <div className="flex h-full flex-col justify-center border-2 border-[#120a0c] bg-[#1b1114] p-4">
                     <div className="font-display text-sm font-bold uppercase" style={{ color: MODE_ACCENTS[activeModeId] }}>
                       {selectedMode.name}
                     </div>
@@ -585,7 +539,7 @@ export function RunSetupScreen({
                   const activeMuts = save.selectedMutators ?? [];
                   const pct = Math.round(getMutatorCoinBonus(activeMuts) * 100);
                   return (
-                    <div className="border-2 border-[#0b0e12] bg-[#161a1f] px-3 py-1 font-display text-[11px] font-bold text-[#fde047]">
+                    <div className="border-2 border-[#120a0c] bg-[#1b1114] px-3 py-1 font-display text-[11px] font-bold text-[#d9a441]">
                       {activeMuts.length === 0 ? 'None Active' : `${activeMuts.length} Active · +${pct}% Gold`}
                     </div>
                   );
@@ -608,15 +562,15 @@ export function RunSetupScreen({
                       onClick={toggle}
                       className="flex flex-col border-2 p-3 text-left transition hover:-translate-y-0.5"
                       style={{
-                        borderColor: active ? m.color : '#0b0e12',
-                        backgroundColor: active ? '#28313a' : '#161a1f',
+                        borderColor: active ? m.color : '#120a0c',
+                        backgroundColor: active ? '#28313a' : '#1b1114',
                       }}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-display text-xs font-bold uppercase" style={{ color: active ? m.color : '#f1f5f9' }}>
                           {m.name}
                         </span>
-                        <span className="font-mono-num bg-black/40 px-1.5 py-0.5 text-[10px] font-bold text-[#fde047]">
+                        <span className="font-mono-num bg-black/40 px-1.5 py-0.5 text-[10px] font-bold text-[#d9a441]">
                           +{Math.round(m.coinBonus * 100)}%
                         </span>
                       </div>
@@ -632,9 +586,9 @@ export function RunSetupScreen({
 
       {/* Sticky Bottom Action Bar (shown for Biome & Mode steps; Character step uses right card CONFIRM) */}
       {step !== 'character' && (
-        <div className="pointer-events-auto flex flex-col gap-3 border-t-[3px] border-[#0b0e12] bg-[#1f242a]/96 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+        <div className="pointer-events-auto flex flex-col gap-3 border-t-[3px] border-[#120a0c] bg-[#241619]/96 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center border-2 border-[#0b0e12] bg-[#161a1f]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center border-2 border-[#120a0c] bg-[#1b1114]">
               <WeaponIcon id={selectedChar.startingWeapon} className="h-5 w-5" />
             </div>
             <div className="min-w-0 text-xs">

@@ -2,6 +2,10 @@ export type WeaponId =
   | 'thunder_hammer'
   | 'arcane_orb'
   | 'void_scythe'
+  | 'bone_lash'
+  | 'blood_leech'
+  | 'hex_burst'
+  | 'reaping_cross'
   | 'fire_wand'
   | 'lightning_chain'
   | 'toxic_flask'
@@ -563,7 +567,7 @@ export interface RunSummary {
   rewardedDoubleAvailable: boolean;
 }
 
-export const PLAY_RADIUS = 142;
+export const PLAY_RADIUS = 200;
 export const ARENA_OUTER_RADIUS = 260;
 
 /**

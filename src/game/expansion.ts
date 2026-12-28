@@ -13,9 +13,10 @@ export function addLandmarks(group: THREE.Group, mapId: any): Array<{ x: number;
   pools = [];
   const obstacles: Array<{ x: number; z: number; r: number; camR: number }> = [];
   const stone = new THREE.MeshLambertMaterial({ color: 0x5d5a57 });
-  const wood = new THREE.MeshLambertMaterial({ color: 0x2b211c });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x8a7260 });
   const glow = new THREE.MeshBasicMaterial({ color: 0xffc857 });
   const box = new THREE.BoxGeometry(1, 1, 1);
+  stone.userData.grim = wood.userData.grim = true; // skip the world dimming pass
   const put = (mat: THREE.Material, x: number, z: number, w: number, h: number, d: number, tilt = 0, up = 0) => {
     const m = new THREE.Mesh(box, mat);
     m.scale.set(w, h, d);
@@ -24,9 +25,9 @@ export function addLandmarks(group: THREE.Group, mapId: any): Array<{ x: number;
     group.add(m);
     if (up === 0) obstacles.push({ x, z, r: Math.max(w, d) * 0.4, camR: 0 });
   };
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 28; i++) {
     const a = i * 2.39996 + Math.random() * 0.5;
-    const r = 30 + (i / 12) * 90 + Math.random() * 8;
+    const r = 30 + (i / 28) * 140 + Math.random() * 8;
     const cx = Math.cos(a) * r;
     const cz = Math.sin(a) * r;
     const kind = i % 4;
@@ -62,9 +63,9 @@ export function addLandmarks(group: THREE.Group, mapId: any): Array<{ x: number;
   }
   // Hazard pools between the landmarks
   const toxic = new THREE.MeshBasicMaterial({ color: 0x5c8a1e, transparent: true, opacity: 0.75, depthWrite: false });
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 18; i++) {
     const a = i * 2.39996 + 1.2;
-    const r = 28 + i * 9.5;
+    const r = 28 + i * 8.5;
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     // Vertices follow the terrain so the pool does not sink into slopes

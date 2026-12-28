@@ -55,11 +55,11 @@ export function MobileControls({ onMove, onDash, dashReadyRatio }: MobileControl
           setKnob({ x: 0, y: 0 });
           onMove(0, 0);
         }}
-        className="pointer-events-auto relative flex h-28 w-28 touch-none items-center justify-center rounded-full border-[3px] border-[#0b0e12] bg-[#1f242a]/78 shadow-[0_0_0_2px_#5e6873]"
+        className="pointer-events-auto relative flex h-28 w-28 touch-none items-center justify-center rounded-full border-[3px] border-[#120a0c] bg-[#241619]/78 shadow-[0_0_0_2px_#5e6873]"
       >
         <div
           style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
-          className="h-12 w-12 rounded-full border-[3px] border-[#0b0e12] bg-[#7e8996]/90"
+          className="h-12 w-12 rounded-full border-[3px] border-[#120a0c] bg-[#7e8996]/90"
         />
       </div>
 

@@ -69,13 +69,13 @@ export function PanelShell({
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
       <div className="px-panel flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden">
-        <div className="flex items-center justify-between border-b-[3px] border-[#0b0e12] bg-[#161a1f] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b-[3px] border-[#120a0c] bg-[#1b1114] px-5 py-3.5">
           <h2 className="font-display px-text-stroke-sm text-lg font-bold uppercase tracking-wide text-white sm:text-xl">
             {title}
           </h2>
           <div className="flex items-center gap-3">
             {coins !== undefined && (
-              <div className="px-panel-soft font-mono-num flex items-center gap-1.5 px-3 py-1 text-sm font-bold text-[#fde047]">
+              <div className="px-panel-soft font-mono-num flex items-center gap-1.5 px-3 py-1 text-sm font-bold text-[#d9a441]">
                 <Coins className="h-4 w-4" />
                 <span>{coins}</span>
               </div>
@@ -83,7 +83,7 @@ export function PanelShell({
             <button
               onClick={onClose}
               aria-label="Close panel"
-              className="flex h-9 w-9 items-center justify-center border-[3px] border-[#0b0e12] bg-[#b91c1c] text-white shadow-[inset_0_2px_0_#f87171,0_2px_0_#0b0e12] transition hover:brightness-110 active:translate-y-0.5"
+              className="flex h-9 w-9 items-center justify-center border-[3px] border-[#120a0c] bg-[#b91c1c] text-white shadow-[inset_0_2px_0_#f87171,0_2px_0_#120a0c] transition hover:brightness-110 active:translate-y-0.5"
             >
               <X className="h-4 w-4 stroke-[3]" />
             </button>
@@ -142,11 +142,11 @@ export function LoadoutPanel({
                   disabled={!unlocked && !canAfford}
                   className={`flex flex-col justify-between rounded-xl border p-4 text-left transition ${
                     selected
-                      ? 'border-[#fbbf24] bg-[#fbbf24]/12'
+                      ? 'border-[#c98a2e] bg-[#c98a2e]/12'
                       : unlocked
                       ? 'border-white/12 bg-white/[0.03] hover:border-white/28'
                       : canAfford
-                      ? 'border-[#38bdf8]/45 bg-[#38bdf8]/8 hover:border-[#38bdf8]'
+                      ? 'border-[#d4625a]/45 bg-[#d4625a]/8 hover:border-[#d4625a]'
                       : 'border-white/8 bg-white/[0.02] opacity-55'
                   }`}
                 >
@@ -167,12 +167,12 @@ export function LoadoutPanel({
                     </span>
                     {unlocked ? (
                       selected ? (
-                        <span className="font-semibold text-[#fbbf24]">Selected</span>
+                        <span className="font-semibold text-[#c98a2e]">Selected</span>
                       ) : (
                         <span className="text-white/50">Choose</span>
                       )
                     ) : (
-                      <span className="font-mono-num flex items-center gap-1 font-semibold text-[#fbbf24]">
+                      <span className="font-mono-num flex items-center gap-1 font-semibold text-[#c98a2e]">
                         <Lock className="h-3 w-3" /> {ch.unlockCost}
                       </span>
                     )}
@@ -195,7 +195,7 @@ export function LoadoutPanel({
                   onClick={() => onUpdate({ ...save, selectedMap: m.id as MapId })}
                   className={`rounded-xl border p-4 text-left transition ${
                     selected
-                      ? 'border-[#fbbf24] bg-[#fbbf24]/12'
+                      ? 'border-[#c98a2e] bg-[#c98a2e]/12'
                       : 'border-white/12 bg-white/[0.03] hover:border-white/28'
                   }`}
                 >
@@ -223,14 +223,14 @@ export function LoadoutPanel({
                     onClick={() => onUpdate({ ...save, selectedMode: modeId })}
                     className={`rounded-xl border px-4 py-2.5 text-left transition ${
                       active
-                        ? 'border-[#fbbf24] bg-[#fbbf24]/12'
+                        ? 'border-[#c98a2e] bg-[#c98a2e]/12'
                         : 'border-white/10 bg-white/[0.03] hover:border-white/25'
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-semibold text-white">{info.name}</span>
                       {modeId === 'daily' && (
-                        <span className="text-xs font-medium text-[#38bdf8]">{daily.title}</span>
+                        <span className="text-xs font-medium text-[#d4625a]">{daily.title}</span>
                       )}
                     </div>
                     <div className="text-xs text-white/60">
@@ -254,7 +254,7 @@ export function LoadoutPanel({
                       onClick={() => onUpdate({ ...save, selectedDifficulty: d })}
                       className={`rounded-lg border px-3 py-2.5 text-xs font-semibold transition ${
                         active
-                          ? 'border-[#fbbf24] bg-[#fbbf24]/16 text-white'
+                          ? 'border-[#c98a2e] bg-[#c98a2e]/16 text-white'
                           : 'border-white/12 bg-white/[0.03] text-white/70 hover:text-white'
                       }`}
                     >
@@ -280,7 +280,7 @@ export function LoadoutPanel({
                         onClick={() => onUpdate({ ...save, selectedRunLength: len })}
                         className={`rounded-lg border px-3 py-2.5 text-xs font-semibold transition ${
                           active
-                            ? 'border-[#fbbf24] bg-[#fbbf24]/16 text-white'
+                            ? 'border-[#c98a2e] bg-[#c98a2e]/16 text-white'
                             : 'border-white/12 bg-white/[0.03] text-white/70 hover:text-white'
                         }`}
                       >
@@ -294,7 +294,7 @@ export function LoadoutPanel({
 
             <button
               onClick={onPlay}
-              className="mt-auto flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#fbbf24] text-sm font-bold text-[#14110a] transition hover:bg-[#fcd34d]"
+              className="mt-auto flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#c98a2e] text-sm font-bold text-[#14110a] transition hover:bg-[#fcd34d]"
             >
               <Play className="h-4 w-4 fill-current" />
               <span>Start Run</span>
@@ -354,7 +354,7 @@ export function UpgradesPanel({
                     <div
                       key={i}
                       className={`h-1.5 flex-1 rounded-full ${
-                        i < lv ? 'bg-[#fbbf24]' : 'bg-white/12'
+                        i < lv ? 'bg-[#c98a2e]' : 'bg-white/12'
                       }`}
                     />
                   ))}
@@ -411,14 +411,14 @@ export function AchievementsPanel({ save, onClose }: { save: SaveData; onClose: 
                     <Check className="h-3.5 w-3.5" /> Unlocked
                   </span>
                 ) : (
-                  <span className="font-mono-num text-xs text-[#fbbf24]">+{a.rewardCoins}</span>
+                  <span className="font-mono-num text-xs text-[#c98a2e]">+{a.rewardCoins}</span>
                 )}
               </div>
               <p className="mt-1 text-xs text-white/65">{a.description}</p>
               <div className="mt-3 flex items-center gap-2">
                 <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/12">
                   <div
-                    className={`h-full ${done ? 'bg-[#34d399]' : 'bg-[#38bdf8]'}`}
+                    className={`h-full ${done ? 'bg-[#34d399]' : 'bg-[#d4625a]'}`}
                     style={{ width: `${pct}%` }}
                   />
                 </div>
@@ -483,14 +483,14 @@ export function BestiaryPanel({ save, onClose }: { save: SaveData; onClose: () =
             })}
           </div>
           <div>
-            <h3 className="mb-3 text-sm font-semibold text-[#fbbf24]">Weapon Evolutions</h3>
+            <h3 className="mb-3 text-sm font-semibold text-[#c98a2e]">Weapon Evolutions</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {EVOLUTION_LIST.map((e) => (
                 <div
                   key={e.id}
-                  className="overflow-hidden rounded-xl border border-[#fbbf24]/30 bg-[#fbbf24]/6"
+                  className="overflow-hidden rounded-xl border border-[#c98a2e]/30 bg-[#c98a2e]/6"
                 >
-                  <div className="h-24 w-full overflow-hidden border-b border-[#fbbf24]/20 bg-black/40">
+                  <div className="h-24 w-full overflow-hidden border-b border-[#c98a2e]/20 bg-black/40">
                     <WeaponArtwork id={`evo_${e.id}`} className="h-full w-full object-cover" />
                   </div>
                   <div className="p-3.5">
@@ -601,7 +601,7 @@ export function HowToPlayPanel({
       <div className="flex flex-col gap-5 text-sm text-white/80">
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-            <h3 className="font-display text-base font-bold text-[#fbbf24]">PC Controls</h3>
+            <h3 className="font-display text-base font-bold text-[#c98a2e]">PC Controls</h3>
             <div className="mt-2 flex flex-col gap-1.5 text-xs text-white/75">
               <div><span className="font-mono-num font-bold text-white">W / S or Up / Down</span> — Move forward &amp; back</div>
               <div><span className="font-mono-num font-bold text-white">A / D or Left / Right</span> — Turn hero &amp; camera</div>
@@ -611,7 +611,7 @@ export function HowToPlayPanel({
             </div>
           </div>
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-            <h3 className="font-display text-base font-bold text-[#38bdf8]">Mobile Controls</h3>
+            <h3 className="font-display text-base font-bold text-[#d4625a]">Mobile Controls</h3>
             <div className="mt-2 flex flex-col gap-1.5 text-xs text-white/75">
               <div><span className="font-semibold text-white">Left Joystick</span> — Up/Down moves, Left/Right turns</div>
               <div><span className="font-semibold text-white">Jump Button</span> — Vault over swarms & trigger slam shockwaves</div>
@@ -625,7 +625,7 @@ export function HowToPlayPanel({
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
             <h3 className="font-display text-sm font-bold text-white">1. Field Artifacts</h3>
             <p className="mt-1.5 text-xs leading-relaxed text-white/65">
-              Collect glowing relics in the arena: <span className="text-[#5eead4]">Gale Greaves</span>, <span className="text-[#60a5fa]">Abyssal Lodestone</span>, <span className="text-[#38bdf8]">Magnet Core</span>, <span className="text-[#4ade80]">Elixir Potion</span>, <span className="text-[#a78bfa]">XP Tome</span>, <span className="text-[#67e8f9]">Chrono Hourglass</span>, <span className="text-[#f97316]">Solar Nova</span>, <span className="text-[#facc15]">Golden Clover</span>, <span className="text-[#fbbf24]">Wisdom Crown</span> & <span className="text-[#e879f9]">Duplicator Prism</span>.
+              Collect glowing relics in the arena: <span className="text-[#5eead4]">Gale Greaves</span>, <span className="text-[#60a5fa]">Abyssal Lodestone</span>, <span className="text-[#d4625a]">Magnet Core</span>, <span className="text-[#4ade80]">Elixir Potion</span>, <span className="text-[#a78bfa]">XP Tome</span>, <span className="text-[#67e8f9]">Chrono Hourglass</span>, <span className="text-[#f97316]">Solar Nova</span>, <span className="text-[#facc15]">Golden Clover</span>, <span className="text-[#c98a2e]">Wisdom Crown</span> & <span className="text-[#e879f9]">Duplicator Prism</span>.
             </p>
           </div>
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
@@ -637,7 +637,7 @@ export function HowToPlayPanel({
           <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
             <h3 className="font-display text-sm font-bold text-white">3. Overdrive & Shrines</h3>
             <p className="mt-1.5 text-xs leading-relaxed text-white/65">
-              Rapid kills charge <span className="text-[#fbbf24]">Overdrive Surge</span> for huge haste & damage bursts. Stand inside Shrine rings to claim sanctuary buffs.
+              Rapid kills charge <span className="text-[#c98a2e]">Overdrive Surge</span> for huge haste & damage bursts. Stand inside Shrine rings to claim sanctuary buffs.
             </p>
           </div>
         </section>
@@ -650,7 +650,7 @@ export function HowToPlayPanel({
             <button
               type="button"
               onClick={onReplayTutorial}
-              className="rounded-lg border border-[#38bdf8]/45 bg-[#0e2230] px-4 py-2 text-xs font-bold text-[#7dd3fc] transition hover:bg-[#143348] hover:text-white"
+              className="rounded-lg border border-[#d4625a]/45 bg-[#0e2230] px-4 py-2 text-xs font-bold text-[#7dd3fc] transition hover:bg-[#143348] hover:text-white"
             >
               Replay Tutorial
             </button>
@@ -692,7 +692,7 @@ export function SettingsPanel({
             step={0.05}
             value={st.musicVolume}
             onChange={(e) => set({ musicVolume: Number(e.target.value) })}
-            className="accent-[#fbbf24]"
+            className="accent-[#c98a2e]"
           />
         </label>
 
@@ -708,7 +708,7 @@ export function SettingsPanel({
             step={0.05}
             value={st.sfxVolume}
             onChange={(e) => set({ sfxVolume: Number(e.target.value) })}
-            className="accent-[#fbbf24]"
+            className="accent-[#c98a2e]"
           />
         </label>
 
@@ -724,7 +724,7 @@ export function SettingsPanel({
             step={0.05}
             value={st.screenShake}
             onChange={(e) => set({ screenShake: Number(e.target.value) })}
-            className="accent-[#fbbf24]"
+            className="accent-[#c98a2e]"
           />
         </label>
 
@@ -737,7 +737,7 @@ export function SettingsPanel({
                 onClick={() => set({ graphicsQuality: q })}
                 className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold capitalize ${
                   st.graphicsQuality === q
-                    ? 'border-[#fbbf24] bg-[#fbbf24]/18 text-white'
+                    ? 'border-[#c98a2e] bg-[#c98a2e]/18 text-white'
                     : 'border-white/12 bg-white/5 text-white/65'
                 }`}
               >
@@ -756,7 +756,7 @@ export function SettingsPanel({
                 onClick={() => set({ mobileControls: m })}
                 className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold capitalize ${
                   st.mobileControls === m
-                    ? 'border-[#fbbf24] bg-[#fbbf24]/18 text-white'
+                    ? 'border-[#c98a2e] bg-[#c98a2e]/18 text-white'
                     : 'border-white/12 bg-white/5 text-white/65'
                 }`}
               >
@@ -893,7 +893,7 @@ export function RunSummaryModal({
             {summary.victory ? 'Victory' : 'Run Ended'}
           </h2>
           {(summary.isNewBestTime || summary.isNewBestLevel) && (
-            <div className="mt-1 font-display text-xs font-bold text-[#fde047]">
+            <div className="mt-1 font-display text-xs font-bold text-[#d9a441]">
               {summary.isNewBestTime ? 'New Best Time!' : ''}
               {summary.isNewBestTime && summary.isNewBestLevel ? ' · ' : ''}
               {summary.isNewBestLevel ? 'New Best Level!' : ''}
@@ -911,7 +911,7 @@ export function RunSummaryModal({
             ['Best Hit', summary.highestHit.toLocaleString()],
             ['Coins Earned', `+${summary.coinsEarned + summary.bonusCoins}`],
           ].map(([k, v]) => (
-            <div key={k} className="border-2 border-[#0b0e12] bg-[#161a1f] px-3 py-2.5 text-center">
+            <div key={k} className="border-2 border-[#120a0c] bg-[#1b1114] px-3 py-2.5 text-center">
               <div className="text-[10px] font-bold uppercase text-white/60">{k}</div>
               <div className="font-mono-num px-text-stroke-sm mt-0.5 text-base font-bold text-white">{v}</div>
             </div>
@@ -919,13 +919,13 @@ export function RunSummaryModal({
         </div>
 
         {summary.topWeapons.length > 0 && (
-          <div className="border-t-2 border-[#0b0e12] pt-3">
+          <div className="border-t-2 border-[#120a0c] pt-3">
             <div className="mb-2 font-display text-xs font-bold uppercase text-white/75">Damage Breakdown</div>
             <div className="flex flex-col gap-1.5">
               {summary.topWeapons.map((w) => (
-                <div key={w.name} className="flex items-center justify-between border border-[#0b0e12] bg-[#161a1f] px-2.5 py-1 text-xs">
+                <div key={w.name} className="flex items-center justify-between border border-[#120a0c] bg-[#1b1114] px-2.5 py-1 text-xs">
                   <span className="font-bold text-white/90">{w.name}</span>
-                  <span className="font-mono-num text-[#fde047]">{w.damage.toLocaleString()}</span>
+                  <span className="font-mono-num text-[#d9a441]">{w.damage.toLocaleString()}</span>
                 </div>
               ))}
             </div>

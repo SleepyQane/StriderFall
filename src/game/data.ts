@@ -1,3 +1,4 @@
+import { applyArsenal } from './arsenal';
 import {
   AchievementDef,
   ActiveSynergyState,
@@ -68,6 +69,58 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     baseCount: 1,
     baseArea: 1.0,
     tag: 'Cleave',
+  },
+  bone_lash: {
+    id: 'bone_lash',
+    name: 'Bone Lash',
+    description: 'Cracks a long line through everything ahead.',
+    color: '#e7e0cf',
+    accentHex: 0xe7e0cf,
+    baseDamage: 22,
+    baseCooldown: 1.3,
+    baseRange: 9,
+    baseCount: 1,
+    baseArea: 1,
+    tag: 'Line',
+  },
+  blood_leech: {
+    id: 'blood_leech',
+    name: 'Blood Leech',
+    description: 'Drains the nearest foes and heals you.',
+    color: '#dc2626',
+    accentHex: 0xdc2626,
+    baseDamage: 18,
+    baseCooldown: 1.6,
+    baseRange: 10,
+    baseCount: 1,
+    baseArea: 1,
+    tag: 'Lifesteal',
+  },
+  hex_burst: {
+    id: 'hex_burst',
+    name: 'Hex Burst',
+    description: 'Curses the toughest foe, which erupts.',
+    color: '#c026d3',
+    accentHex: 0xc026d3,
+    baseDamage: 34,
+    baseCooldown: 2.2,
+    baseRange: 18,
+    baseCount: 1,
+    baseArea: 1,
+    tag: 'Burst',
+  },
+  reaping_cross: {
+    id: 'reaping_cross',
+    name: 'Reaping Cross',
+    description: 'Cuts in four directions at once.',
+    color: '#94a3b8',
+    accentHex: 0x94a3b8,
+    baseDamage: 20,
+    baseCooldown: 1.5,
+    baseRange: 8,
+    baseCount: 1,
+    baseArea: 1,
+    tag: 'Cross',
   },
   fire_wand: {
     id: 'fire_wand',
@@ -1527,6 +1580,10 @@ export const SYNERGY_DEFS: Record<
 };
 
 export const WEAPON_FAMILIES: Record<WeaponId, SynergyFamily[]> = {
+  bone_lash: ['strike'],
+  reaping_cross: ['strike'],
+  blood_leech: ['arcane'],
+  hex_burst: ['arcane'],
   thunder_hammer: ['strike'],
   void_scythe: ['strike', 'frost'],
   boomerang_blades: ['strike'],
@@ -1986,3 +2043,5 @@ export function getMutatorCoinBonus(ids?: MutatorId[]): number {
   }
   return total;
 }
+
+applyArsenal(WEAPONS, EVOLUTIONS, [CHARACTERS]);
