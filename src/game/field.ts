@@ -1,4 +1,4 @@
-import { buildRampart, buildScenery, craggyRock, updateScenery } from './scenery';
+import { buildRampart, clearScenery, buildScenery, craggyRock, updateScenery } from './scenery';
 // Reasons to cross the map: charge circles (stand to earn a buff) and a travelling merchant
 import * as THREE from 'three';
 import { getArenaRadiusAtAngle, getTerrainHeightAt, platforms } from './types';
@@ -9,6 +9,7 @@ interface Spot { x: number; z: number; kind: 'charge' | 'merchant'; progress: nu
 let spots: Spot[] = [];
 let builtFor: THREE.Scene | null = null;
 let lastStageTime = 0;
+let openedFor: object | null = null;
 const PRICE = 150;
 
 function disc(inner: number, outer: number, color: number, opacity: number): THREE.Mesh {
@@ -17,16 +18,17 @@ function disc(inner: number, outer: number, color: number, opacity: number): THR
   return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
 }
 
-function build(g: any): void {
-  for (const s of spots) {
-    for (const m of [s.ring, s.fill]) {
+export function clearField(): void {
+  hideShop();
+  sold = new Set();
+  for (const sp of spots) {
+    for (const m of [sp.ring, sp.fill]) {
       m.removeFromParent();
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
     }
   }
   spots = [];
-  builtFor = g.scene;
   for (const m of rocks) {
     m.removeFromParent();
     m.traverse((o: any) => {
@@ -42,6 +44,12 @@ function build(g: any): void {
   }
   relics = [];
   platforms.length = 0;
+  clearScenery();
+}
+
+function build(g: any): void {
+  clearField();
+  builtFor = g.scene;
   for (let i = 0; i < 16; i++) {
     const a = i * 2.39996 + Math.random() * 0.4;
     const d = 18 + i * 9;
@@ -111,6 +119,13 @@ export function updateField(g: any, dt: number): void {
   const stageTime: number = g.stageTime ?? g.runTime;
   if (builtFor !== g.scene || !spots.length || stageTime < lastStageTime) build(g);
   lastStageTime = stageTime;
+  if (g.runTime < 1 && openedFor !== g.stats) {
+    openedFor = g.stats;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      g.spawnEnemy('swarmer', undefined, g.playerX + Math.cos(a) * 13, g.playerZ + Math.sin(a) * 13);
+    }
+  }
   updateScenery(g.runTime);
   for (const c of relics) {
     if (!c.mesh.visible) continue;
@@ -190,7 +205,6 @@ const OFFERS = [
 let panel: HTMLDivElement | null = null;
 let keys: ((e: KeyboardEvent) => void) | null = null;
 let sold = new Set<number>();
-let shopOwner: object | null = null;
 
 function hideShop(): void {
   panel?.remove();
@@ -200,10 +214,6 @@ function hideShop(): void {
 }
 
 function showShop(g: any): void {
-  if (shopOwner !== builtFor || lastStageTime < 1) {
-    shopOwner = builtFor;
-    sold = new Set();
-  }
   if (panel) return;
   const root = document.createElement('div');
   panel = root;
@@ -241,4 +251,89 @@ function showShop(g: any): void {
     else requestAnimationFrame(watch);
   };
   watch();
+}
+
+let refill = 0;
+// Keep the fight with the player: stragglers hurry, and hopeless ones are redeployed ahead
+export function keepPressure(g: any, dt: number): void {
+  const speed = Math.hypot(g.playerVx, g.playerVz);
+  const heading = speed > 2 ? Math.atan2(g.playerVz, g.playerVx) : Math.random() * Math.PI * 2;
+  // Never let the arena go quiet: top up to a floor that rises with stage time
+  const stageTime: number = g.stageTime ?? g.runTime;
+  const floor = Math.min(40, 6 + Math.floor(stageTime / 9));
+  refill -= dt;
+  if (refill <= 0 && g.enemies.length < floor) {
+    refill = 0.45;
+    let a = heading + (Math.random() - 0.5) * 2.2;
+    // Against the wall, bring them in from the arena side instead
+    if (Math.hypot(g.playerX + Math.cos(a) * 19, g.playerZ + Math.sin(a) * 19) > getArenaRadiusAtAngle(a, g.currentMapId) - 8) {
+      a = Math.atan2(-g.playerZ, -g.playerX) + (Math.random() - 0.5) * 1.6;
+    }
+    const x = g.playerX + Math.cos(a) * 19;
+    const z = g.playerZ + Math.sin(a) * 19;
+    if (Math.hypot(x, z) < getArenaRadiusAtAngle(Math.atan2(z, x), g.currentMapId) - 3) g.spawnEnemy('swarmer', undefined, x, z);
+  }
+  for (const e of g.enemies) {
+    if (e.bossId) continue;
+    const dx = g.playerX - e.x;
+    const dz = g.playerZ - e.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 30) {
+      const a = heading + (Math.random() - 0.5) * 1.8;
+      const x = g.playerX + Math.cos(a) * 20;
+      const z = g.playerZ + Math.sin(a) * 20;
+      // never redeploy through the arena wall
+      if (Math.hypot(x, z) < getArenaRadiusAtAngle(Math.atan2(z, x), g.currentMapId) - 3) {
+        e.x = x;
+        e.z = z;
+      }
+    } else if (d > 12 && speed > 2 && e.freezeTimer <= 0) {
+      // Cut across toward where the player is heading
+      const tx = g.playerX + g.playerVx - e.x;
+      const tz = g.playerZ + g.playerVz - e.z;
+      const td = Math.hypot(tx, tz) || 1;
+      e.x += (tx / td) * e.speed * 0.45 * dt;
+      e.z += (tz / td) * e.speed * 0.45 * dt;
+    }
+  }
+}
+
+// Bone shards burst from every kill; one instanced mesh, so it stays cheap in big fights
+const MAX = 240;
+let shards: THREE.InstancedMesh | null = null;
+const bits = Array.from({ length: MAX }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0 }));
+let next = 0;
+const dummy = new THREE.Object3D();
+
+export function shatter(g: any, dead: any): void {
+  const y = getTerrainHeightAt(dead.x, dead.z, g.currentMapId) + 0.8;
+  const away = Math.atan2(dead.z - g.playerZ, dead.x - g.playerX);
+  for (let i = 0; i < 6; i++) {
+    const b = bits[next++ % MAX];
+    const a = away + (Math.random() - 0.5) * 1.8;
+    const s = 4 + Math.random() * 7;
+    b.p.set(dead.x, y, dead.z);
+    b.v.set(Math.cos(a) * s, 3 + Math.random() * 7, Math.sin(a) * s);
+    b.life = 0.7;
+  }
+}
+
+export function updateShards(g: any, dt: number): void {
+  if (!shards || shards.parent !== g.scene) {
+    shards ??= new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.24), new THREE.MeshBasicMaterial({ color: 0xeae0c8 }), MAX);
+    shards.frustumCulled = false;
+    g.scene.add(shards);
+  }
+  for (let i = 0; i < MAX; i++) {
+    const b = bits[i];
+    b.life = Math.max(0, b.life - dt);
+    b.v.y -= 26 * dt;
+    b.p.addScaledVector(b.v, dt);
+    dummy.position.copy(b.p);
+    dummy.rotation.set(b.life * 14, b.life * 9, 0);
+    dummy.scale.setScalar(b.life > 0 ? Math.min(1, b.life * 3) : 0);
+    dummy.updateMatrix();
+    shards.setMatrixAt(i, dummy.matrix);
+  }
+  shards.instanceMatrix.needsUpdate = true;
 }

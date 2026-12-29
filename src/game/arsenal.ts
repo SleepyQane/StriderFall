@@ -104,7 +104,7 @@ function weaponGeo(shape: string): THREE.BufferGeometry {
     const d = SHAPES[shape];
     if (d) {
       const data = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${d}"/></svg>`);
-      const shapes = data.paths[0] ? SVGLoader.createShapes(data.paths[0]) : [];
+      const shapes = data.paths[0] ? data.paths[0].toShapes() : [];
       if (shapes.length > 0) {
         geo = new THREE.ExtrudeGeometry(shapes, { depth: 2.5, bevelEnabled: false });
         geo.center();

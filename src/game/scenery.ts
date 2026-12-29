@@ -1,5 +1,6 @@
 // Dense instanced ground cover, craggy platform rocks and drifting motes, themed per biome
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getTerrainHeightAt, platformAt } from './types';
 
 // [grass, stone, moss/top, glow, crystal]
@@ -38,16 +39,22 @@ export function craggyRock(r: number, h: number, mapId: string): THREE.Mesh {
   const tuftMat = new THREE.MeshLambertMaterial({ color: top, flatShading: true });
   const pebbleGeo = new THREE.DodecahedronGeometry(0.45, 0);
   const tuftGeo = new THREE.ConeGeometry(0.14, 0.7, 3);
+  const stones: THREE.BufferGeometry[] = [];
+  const tufts: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 46; i++) {
     const rim = i < 14;
     const a = rim ? (i / 14) * Math.PI * 2 : Math.random() * Math.PI * 2;
     const d = rim ? r * 0.98 : Math.sqrt(Math.random()) * r * 0.85;
-    const bit = new THREE.Mesh(rim || i % 5 === 0 ? pebbleGeo : tuftGeo, rim || i % 5 === 0 ? stoneMat : tuftMat);
-    bit.position.set(Math.cos(a) * d, (h + 2) / 2 + (rim ? -0.15 : 0.15), Math.sin(a) * d);
-    bit.scale.setScalar(rim ? 0.8 + Math.random() * 0.7 : 0.5 + Math.random() * 0.6);
-    bit.rotation.y = Math.random() * 6;
-    rock.add(bit);
+    const stony = rim || i % 5 === 0;
+    const size = rim ? 0.8 + Math.random() * 0.7 : 0.5 + Math.random() * 0.6;
+    const bit = (stony ? pebbleGeo : tuftGeo).clone();
+    bit.scale(size, size, size);
+    bit.rotateY(Math.random() * 6);
+    bit.translate(Math.cos(a) * d, (h + 2) / 2 + (rim ? -0.15 : 0.15), Math.sin(a) * d);
+    (stony ? stones : tufts).push(bit.index ? bit.toNonIndexed() : bit);
   }
+  rock.add(new THREE.Mesh(mergeGeometries(stones), stoneMat), new THREE.Mesh(mergeGeometries(tufts), tuftMat));
+  [...stones, ...tufts, pebbleGeo, tuftGeo].forEach((g) => g.dispose());
   return rock;
 }
 
@@ -79,15 +86,21 @@ function scatter(geo: THREE.BufferGeometry, mat: THREE.Material, count: number, 
   group!.add(mesh);
 }
 
+export function clearScenery(): void {
+  if (!group) return;
+  group.removeFromParent();
+  group.traverse((o: any) => {
+    o.geometry?.dispose();
+    o.material?.map?.dispose(); // the wall's canvas texture leaked without this
+    o.material?.dispose();
+    o.dispose?.();
+  });
+  group = null;
+  motes = null;
+}
+
 export function buildScenery(scene: THREE.Scene, mapId: string): void {
-  if (group) {
-    group.removeFromParent();
-    group.traverse((o: any) => {
-      o.geometry?.dispose();
-      o.material?.dispose();
-      o.dispose?.();
-    });
-  }
+  clearScenery();
   group = new THREE.Group();
   scene.add(group);
   const [grass, stone, , glow, crystal] = paletteFor(mapId);

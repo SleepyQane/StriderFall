@@ -502,7 +502,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
         )}
 
         {hud.tutorial && hud.phase === 'playing' && (
-          <div className="px-panel pointer-events-auto flex w-[min(340px,84vw)] flex-col gap-1.5 px-3.5 py-2.5">
+          <div className="px-panel pointer-events-auto flex w-[min(260px,70vw)] origin-top scale-90 flex-col gap-1 px-2.5 py-1.5 opacity-90">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <span className="border border-[#120a0c] bg-[#2f7db8] px-1.5 py-0.5 font-display text-[10px] font-bold text-white">

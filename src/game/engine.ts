@@ -1,6 +1,7 @@
+import { updateAI } from './ai';
 import { passiveKill, updatePassive } from './passives';
 import { platformAt, platforms } from './types';
-import { celebrateKill, updateField } from './field';
+import { celebrateKill, keepPressure, shatter, updateShards, clearField, updateField } from './field';
 import { clearArsenalEffects, disposeArsenalEffects, fireArsenal, updateArsenalEffects } from './arsenal';
 import { addLandmarks, disposeExpansion, makeElite, onKill, resetExpansionForStage, updateExpansion } from './expansion';
 import { preloadHeroModels } from './heroModels';
@@ -1405,6 +1406,16 @@ export class StriderfallEngine {
   public selectUpgrade(choiceId: string): void {
     const choice = this.currentChoices.find((c) => c.id === choiceId);
     if (!choice) return;
+    this.spawnSlashRing(this.playerX, this.playerZ, 0xffd166, 0.4, 7, 1.2, 0.45);
+    this.spawnBurst(this.playerX, 2, this.playerZ, 0xffd166, 24, 10);
+    for (const o of this.enemies) {
+      const dx = o.x - this.playerX;
+      const dz = o.z - this.playerZ;
+      const d = Math.hypot(dx, dz);
+      if (o.bossId || d > 7 || d < 0.01) continue;
+      o.x += (dx / d) * (7 - d) * 0.6;
+      o.z += (dz / d) * (7 - d) * 0.6;
+    }
     sound.unlock();
 
     if (choice.applyKey.startsWith('evo:')) {
@@ -1617,10 +1628,12 @@ export class StriderfallEngine {
           if (!m || m.userData.shared || disposedMats.has(m)) continue;
           disposedMats.add(m);
           const std = m as THREE.MeshStandardMaterial;
-          if (std.map && !std.map.userData?.shared) std.map.dispose();
-          if (std.normalMap && !std.normalMap.userData?.shared) std.normalMap.dispose();
-          if (std.bumpMap && !std.bumpMap.userData?.shared) std.bumpMap.dispose();
-          if (std.roughnessMap && !std.roughnessMap.userData?.shared) std.roughnessMap.dispose();
+          // Every texture slot, including shader uniforms, not just the common maps
+          const uniforms = (m as THREE.ShaderMaterial).uniforms;
+          const slots = [...Object.values(std), ...Object.values(uniforms ?? {}).map((u) => u?.value)];
+          for (const t of slots) {
+            if (t?.isTexture && !t.userData?.shared && t !== this.scene.environment) t.dispose();
+          }
           m.dispose();
         }
       }
@@ -1671,7 +1684,7 @@ export class StriderfallEngine {
     this.lavaPatches = [];
     this.propObstacles = [];
     this.obstacleGrid.clear();
-    platforms.length = 0;
+    clearField();
     this.floatingProps = [];
     this.grassInst = null;
     this.grassBases = [];
@@ -2178,6 +2191,7 @@ export class StriderfallEngine {
       phase: 1,
       animSeed: Math.random() * Math.PI * 2,
     };
+    e.bundle.group.traverse((o) => { o.castShadow = false; });
     this.enemies.push(e);
     if (this.stageTime > 100 && Math.random() < Math.min(0.08, this.stageTime / 6000)) makeElite(e);
     return e;
@@ -2652,6 +2666,7 @@ export class StriderfallEngine {
     onKill(this, e);
     passiveKill(this);
     celebrateKill(this, e);
+    shatter(this, e);
 
     this.kills += 1;
     this.killStreak += 1;
@@ -4318,6 +4333,9 @@ export class StriderfallEngine {
     // Entities update
     updateExpansion(this, dt);
     updateField(this, dt);
+    keepPressure(this, dt);
+    updateAI(this, dt);
+    updateShards(this, dt);
     updatePassive(this, dt);
     updateArsenalEffects(dt, this);
     this.updateEnemies(dt);

@@ -63,6 +63,7 @@ export function attachSkeleton(bundle: EnemyMeshBundle, type: EnemyType): void {
         markSharedTextures(mat);
         const tint: number = bundle.body.userData.tint ?? cfg[1];
         mat.color.setHex(tint).multiplyScalar(0.75);
+        model.traverse((o) => { o.castShadow = false; });
         mat.emissive.setHex(baseHex);
         mat.emissiveIntensity = 0;
         const isWarrior = cfg[0] === 'Warrior';
