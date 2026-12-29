@@ -744,7 +744,7 @@ function evalPlateauHeight(x: number, z: number, p: TerrainPlateauDef): number {
  */
 export function getTerrainPathFactor(x: number, z: number, mapId: MapId): number {
   const r = Math.hypot(x, z);
-  const seed = mapId === 'volcanic_wasteland' ? 1.5 : mapId === 'frozen_abyss' ? 3.2 : 0.3;
+  const seed = mapId === 'volcanic_wasteland' ? 1.5 : mapId === 'frozen_abyss' ? 3.2 : mapId === 'crystal_caverns' ? 4.65 : mapId === 'ashen_highlands' ? 5.35 : mapId === 'corrupted_void' ? 2.25 : 0.3;
   // Soft central clearing path disk
   let p = (1 - smoothstep(6.0, 12.0, r)) * 0.72;
 
@@ -752,6 +752,10 @@ export function getTerrainPathFactor(x: number, z: number, mapId: MapId): number
   const angles =
     mapId === 'frozen_abyss'
       ? [Math.PI * 0.5, -Math.PI * 0.5, 0, Math.PI]
+      : mapId === 'crystal_caverns'
+      ? [0.72, 2.65, 4.85, 5.75]
+      : mapId === 'ashen_highlands'
+      ? [0.18, 2.1, 3.95, 5.45]
       : [0.32 + seed, 2.38 + seed, 4.45 + seed];
   for (let i = 0; i < angles.length; i++) {
     const a = angles[i];
