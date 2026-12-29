@@ -220,7 +220,7 @@ export default function App() {
     if (lockedChar) {
       return {
         title: `Unlock ${lockedChar.name}`,
-        desc: lockedChar.unlockHint || `${lockedChar.unlockCost} coins`,
+        desc: lockedChar.unlockHint || `${lockedChar.unlockCost} Soul Shards`,
         progress: Math.min(save.shards, lockedChar.unlockCost),
         target: lockedChar.unlockCost,
         pct: Math.min(100, Math.round((save.shards / lockedChar.unlockCost) * 100)),
