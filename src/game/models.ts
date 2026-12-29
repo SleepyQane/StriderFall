@@ -2139,6 +2139,31 @@ export function buildShrineModel(colorHex: number): {
   pillar.castShadow = true;
   group.add(pillar);
 
+  const step = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.6, 0.25, 8), stone);
+  step.position.y = 0.1;
+  group.add(step);
+  const rune = makeMat(colorHex, 0.2, 0.3, colorHex, 1.4);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const x = Math.cos(a) * 1.8;
+    const z = Math.sin(a) * 1.8;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.3, 2.3, 5), stone);
+    post.position.set(x, 1.3, z);
+    post.rotation.set(Math.sin(a) * -0.18, 0, Math.cos(a) * 0.18);
+    const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), rune);
+    tip.position.set(x * 0.9, 2.65, z * 0.9);
+    group.add(post, tip);
+  }
+  for (const tilt of [0.4, -0.55]) {
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.05, 6, 32), rune);
+    halo.position.y = 3.15;
+    halo.rotation.set(Math.PI / 2 + tilt, tilt, 0);
+    group.add(halo);
+  }
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.8, 9, 10, 1, true), new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+  beam.position.y = 6;
+  group.add(beam);
+
   const crystal = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.68, 0),
     makeMat(colorHex, 0.1, 0.18, colorHex, 1.85)

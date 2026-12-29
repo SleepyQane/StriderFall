@@ -113,3 +113,72 @@ export function buildScenery(scene: THREE.Scene, mapId: string): void {
 export function updateScenery(time: number): void {
   if (motes) motes.position.y = Math.sin(time * 0.8) * 0.4;
 }
+
+// Tall ruined rampart around the arena. One-sided, so a camera just outside can still see in.
+export function buildRampart(mapId: string, radiusAt: (angle: number) => number): void {
+  if (!group) return;
+  const [, stone, , glow] = paletteFor(mapId);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#15121a';
+  ctx.fillRect(0, 0, 256, 256);
+  const base = new THREE.Color(stone);
+  for (let row = 0; row < 8; row++) {
+    for (let col = -1; col < 4; col++) {
+      const shade = base.clone().multiplyScalar(0.6 + Math.random() * 0.5);
+      ctx.fillStyle = `#${shade.getHexString()}`;
+      ctx.fillRect(col * 64 + (row % 2) * 32 + 2, row * 32 + 2, 60, 28);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(col * 64 + (row % 2) * 32 + 2, row * 32 + 2, 60, 3);
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const steps = 180;
+  const height = 55;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  const pillars: Array<[number, number, number]> = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = ((i % steps) / steps) * Math.PI * 2;
+    const r = radiusAt(a) - 0.4;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    pos.push(x, -8, z, x, height, z);
+    uv.push(i / 2, 0, i / 2, (height + 8) / 9);
+    if (i < steps) {
+      const k = i * 2;
+      index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      if (i % 6 === 0) pillars.push([x, z, a]);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  group.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: texture, color: 0x8a8490, side: THREE.DoubleSide })));
+  // Cull the face that points away from the arena
+  const wall = group.children[group.children.length - 1] as THREE.Mesh;
+  const first = new THREE.Vector3().fromBufferAttribute(geo.attributes.normal as THREE.BufferAttribute, 0);
+  const inward = first.x * pos[0] + first.z * pos[2] < 0;
+  (wall.material as THREE.Material).side = inward ? THREE.FrontSide : THREE.BackSide;
+
+  const buttressGeo = new THREE.BoxGeometry(2.4, 22, 1.6);
+  const buttressMat = new THREE.MeshLambertMaterial({ color: stone, flatShading: true });
+  const lampGeo = new THREE.OctahedronGeometry(0.55);
+  const lampMat = new THREE.MeshBasicMaterial({ color: glow });
+  for (const [x, z, a] of pillars) {
+    const inset = 0.985;
+    const post = new THREE.Mesh(buttressGeo, buttressMat);
+    post.position.set(x * inset, 6, z * inset);
+    post.rotation.y = -a + Math.PI / 2;
+    const lamp = new THREE.Mesh(lampGeo, lampMat);
+    lamp.position.set(x * 0.972, getTerrainHeightAt(x * 0.972, z * 0.972, mapId as any) + 5, z * 0.972);
+    group.add(post, lamp);
+  }
+}

@@ -1,7 +1,7 @@
-import { buildScenery, craggyRock, updateScenery } from './scenery';
+import { buildRampart, buildScenery, craggyRock, updateScenery } from './scenery';
 // Reasons to cross the map: charge circles (stand to earn a buff) and a travelling merchant
 import * as THREE from 'three';
-import { getTerrainHeightAt, platforms } from './types';
+import { getArenaRadiusAtAngle, getTerrainHeightAt, platforms } from './types';
 let rocks: THREE.Mesh[] = [];
 let relics: Array<{ x: number; z: number; mesh: THREE.Mesh }> = [];
 
@@ -29,8 +29,10 @@ function build(g: any): void {
   builtFor = g.scene;
   for (const m of rocks) {
     m.removeFromParent();
-    m.geometry.dispose();
-    (m.material as THREE.Material).dispose();
+    m.traverse((o: any) => {
+      o.geometry?.dispose();
+      o.material?.dispose();
+    });
   }
   rocks = [];
   for (const c of relics) {
@@ -60,6 +62,7 @@ function build(g: any): void {
     relics.push({ x, z, mesh: relic });
   }
   buildScenery(g.scene, g.currentMapId);
+  buildRampart(g.currentMapId, (a) => getArenaRadiusAtAngle(a, g.currentMapId));
   for (let i = 0; i < 7; i++) {
     const kind = i === 6 ? 'merchant' : 'charge';
     const a = Math.random() * Math.PI * 2;
@@ -76,6 +79,12 @@ function build(g: any): void {
     g.scene.add(ring, fill);
     spots.push({ x, z, kind, progress: 0, done: false, ring, fill });
   }
+  hideShop();
+  const trader = spots.find((s) => s.kind === 'merchant')!;
+  const keeper = buildKeeper();
+  keeper.position.set(trader.x, getTerrainHeightAt(trader.x, trader.z, g.currentMapId), trader.z);
+  g.scene.add(keeper);
+  rocks.push(keeper as unknown as THREE.Mesh);
 }
 
 function reward(g: any, s: Spot): boolean {
@@ -116,8 +125,13 @@ export function updateField(g: any, dt: number): void {
   }
   for (const s of spots) {
     if (s.done) continue;
+    if (s.kind === 'merchant') {
+      if (Math.hypot(g.playerX - s.x, g.playerZ - s.z) < 4.5) showShop(g);
+      else hideShop();
+      continue;
+    }
     const inside = Math.hypot(g.playerX - s.x, g.playerZ - s.z) < 3.2;
-    const need = s.kind === 'merchant' ? 2 : 4;
+    const need = 4;
     s.progress = Math.max(0, s.progress + (inside ? dt : -dt));
     s.fill.scale.setScalar(Math.max(0.01, Math.min(1, s.progress / need)));
     if (s.progress < need) continue;
@@ -144,4 +158,87 @@ export function celebrateKill(g: any, dead: any): void {
   }
   g.shakeIntensity = Math.max(g.shakeIntensity, big ? 0.6 : 0.18);
   if (big) g.showBanner('Boss Slain', 'The ground trembles', '#ffd166');
+}
+
+// The merchant: a hooded trader under a torn canopy
+function buildKeeper(): THREE.Group {
+  const k = new THREE.Group();
+  k.name = 'keeper';
+  const add = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, glow = false) => {
+    const m = new THREE.Mesh(geo, glow ? new THREE.MeshBasicMaterial({ color }) : new THREE.MeshLambertMaterial({ color, flatShading: true }));
+    m.position.set(x, y, z);
+    k.add(m);
+    return m;
+  };
+  add(new THREE.ConeGeometry(0.9, 2.2, 8), 0x3b1f4a, 0, 1.1, 0);
+  add(new THREE.SphereGeometry(0.42, 8, 6), 0x15101c, 0, 2.3, 0);
+  add(new THREE.ConeGeometry(0.62, 0.9, 8), 0x5b2a6e, 0, 2.75, 0);
+  for (const x of [-0.14, 0.14]) add(new THREE.SphereGeometry(0.06, 6, 6), 0xffd166, x, 2.32, 0.4, true);
+  add(new THREE.BoxGeometry(2.6, 0.8, 0.8), 0x4a3426, 0, 0.4, 1.3);
+  ([[-0.8, 0x4ade80], [0, 0xef4444], [0.8, 0x38bdf8]] as const).forEach(([x, c]) => add(new THREE.OctahedronGeometry(0.22), c, x, 1.05, 1.3, true));
+  for (const x of [-1.7, 1.7]) add(new THREE.CylinderGeometry(0.08, 0.1, 3.8, 5), 0x2b1d16, x, 1.9, 0);
+  add(new THREE.ConeGeometry(1.7, 0.7, 4), 0x7a1f2b, 0, 4.1, -0.6).rotation.y = Math.PI / 4;
+  add(new THREE.SphereGeometry(0.2, 8, 6), 0xffb347, 1.7, 3, 0.3, true);
+  return k;
+}
+
+const OFFERS = [
+  { name: 'Blood Tonic', text: 'Restore all health', price: 80, buy: (g: any) => { g.stats.hp = g.stats.maxHp; } },
+  { name: 'Whetstone', text: '+12% damage', price: 150, buy: (g: any) => { g.stats.damageMult *= 1.12; } },
+  { name: 'Swift Charm', text: '+8% move speed', price: 120, buy: (g: any) => { g.stats.moveSpeed *= 1.08; } },
+];
+let panel: HTMLDivElement | null = null;
+let keys: ((e: KeyboardEvent) => void) | null = null;
+let sold = new Set<number>();
+let shopOwner: object | null = null;
+
+function hideShop(): void {
+  panel?.remove();
+  panel = null;
+  if (keys) window.removeEventListener('keydown', keys);
+  keys = null;
+}
+
+function showShop(g: any): void {
+  if (shopOwner !== builtFor || lastStageTime < 1) {
+    shopOwner = builtFor;
+    sold = new Set();
+  }
+  if (panel) return;
+  const root = document.createElement('div');
+  panel = root;
+  root.style.cssText = 'position:fixed;left:50%;bottom:56px;transform:translateX(-50%);z-index:50;display:flex;gap:8px;padding:10px;background:#1b1114;border:2px solid #a8844a;color:#f4ead8;font:13px Georgia,serif;max-width:96vw';
+  const buy = (i: number) => {
+    const o = OFFERS[i];
+    if (sold.has(i) || g.phase !== 'playing' || g.coinsEarned < o.price) return;
+    g.coinsEarned -= o.price;
+    o.buy(g);
+    sold.add(i);
+    g.showBanner(o.name, o.text, '#fbbf24');
+    draw();
+  };
+  const draw = () => {
+    root.innerHTML = '';
+    OFFERS.forEach((o, i) => {
+      const b = document.createElement('button');
+      b.style.cssText = 'padding:8px 12px;min-width:112px;background:#3a1f24;border:1px solid #a8844a;color:inherit;cursor:pointer';
+      b.textContent = sold.has(i) ? `${o.name}: sold` : `[${i + 1}] ${o.name} · ${o.text} · ${o.price}g`;
+      b.onpointerdown = () => buy(i);
+      root.appendChild(b);
+    });
+  };
+  draw();
+  document.body.appendChild(root);
+  keys = (e) => {
+    const i = ['1', '2', '3'].indexOf(e.key);
+    if (i >= 0) buy(i);
+  };
+  window.addEventListener('keydown', keys);
+  // Close on death, pause, level-up or leaving the game screen
+  const watch = () => {
+    if (panel !== root) return;
+    if (g.phase !== 'playing' || g.disposed) hideShop();
+    else requestAnimationFrame(watch);
+  };
+  watch();
 }
