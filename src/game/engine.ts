@@ -1180,6 +1180,7 @@ export class StriderfallEngine {
   }
 
   private resetStatsForRun(): void {
+    this.lastImpactVfxTime = -1;
     const ch = CHARACTERS[this.currentCharId];
     const p = this.save.permUpgrades;
     const hpLv = p.maxHp || 0;
