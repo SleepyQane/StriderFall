@@ -967,12 +967,10 @@ export class StriderfallEngine {
   public claimRewardedDoubleCoins(): void {
     if (!this.runSummary || this.currentRunRewardedClaimed) return;
     this.currentRunRewardedClaimed = true;
-    const extra = this.runSummary.coinsEarned + this.runSummary.bonusCoins;
     const extraShards = this.runSummary.shardsEarned;
     this.save.shards += extraShards;
     this.runSummary = {
       ...this.runSummary,
-      bonusCoins: this.runSummary.bonusCoins + extra,
       shardsEarned: this.runSummary.shardsEarned + extraShards,
       rewardedDoubleAvailable: false,
     };
