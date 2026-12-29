@@ -118,7 +118,7 @@ export function loadSave(): SaveData {
           : base.unlockedCharacters,
       unlockedMaps:
         Array.isArray(parsed.unlockedMaps) && parsed.unlockedMaps.length > 0
-          ? Array.from(new Set([...base.unlockedMaps, ...parsed.unlockedMaps]))
+          ? Array.from(new Set([...base.unlockedMaps, ...parsed.unlockedMaps.filter((id): id is MapId => Boolean(MAPS[id as MapId]))]))
           : base.unlockedMaps,
       unlockedModes,
       achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
