@@ -90,7 +90,7 @@ export function applyArsenal(weapons: any, evolutions: any, others: any[] = []):
   for (const ev of Object.values<any>(evolutions)) {
     const base = ARSENAL[ev.weaponId ?? ev.baseWeapon ?? ev.weapon];
     if (!base) continue;
-    Object.assign(ev, { name: 'Cursed ' + base[0], description: base[1] + ' Stronger, with an extra hit.' });
+    // Keep the authored evolution identity and description; only register its weapon pattern.
     ARSENAL[ev.id] = base;
   }
 }
