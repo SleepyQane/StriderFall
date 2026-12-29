@@ -20,9 +20,9 @@ export function updateAI(g: any, dt: number): void {
     if (e.bossId) {
       // Expanding ground ring: the answer is to jump it
       if (e.skill <= 0 && d < 24) {
-        e.skill = e.phase >= 3 ? 4.2 : e.phase === 2 ? 5 : 8;
+        e.skill = e.phase >= 3 ? 6.2 : e.phase === 2 ? 5 : 8;
         waves.push({ x: e.x, z: e.z, r: 2, hit: false, damage: Math.round(e.damage * 0.7), next: 0 });
-        if (e.phase >= 2) waves.push({ x: e.x, z: e.z, r: -7, hit: false, damage: Math.round(e.damage * (e.phase >= 3 ? 0.55 : 0.7)), next: 0 });
+        if (e.phase === 2) waves.push({ x: e.x, z: e.z, r: -7, hit: false, damage: Math.round(e.damage * 0.7), next: 0 });
         g.showBanner('Shockwave', 'JUMP!', '#f97316');
       }
     } else if (e.type === 'swarmer' && d > 4) {
@@ -62,7 +62,7 @@ export function updateAI(g: any, dt: number): void {
   }
 
   for (const w of waves) {
-    w.r += (w.damage > 0 ? 11 : 11) * dt;
+    w.r += 11 * dt;
     if (w.r < 2) continue;
     w.next -= dt;
     if (w.next <= 0) {
