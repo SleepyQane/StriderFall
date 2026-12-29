@@ -343,7 +343,7 @@ export interface AchievementDef {
   id: string;
   name: string;
   description: string;
-  rewardCoins: number;
+  rewardShards: number;
   target: number;
   statKey:
     | 'totalKills'
@@ -389,7 +389,9 @@ export interface GameStatsSave {
 
 export interface SaveData {
   version: number;
+  /** Legacy balance, migrated to shards on load. */
   coins: number;
+  shards: number;
   unlockedCharacters: CharacterId[];
   unlockedMaps: MapId[];
   unlockedModes: GameModeId[];
@@ -560,6 +562,7 @@ export interface RunSummary {
   bossesDefeated: number;
   coinsEarned: number;
   bonusCoins: number;
+  shardsEarned: number;
   highestHit: number;
   isNewBestTime: boolean;
   isNewBestLevel: boolean;
