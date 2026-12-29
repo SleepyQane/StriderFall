@@ -4,6 +4,7 @@ import {
   BookOpen,
   BarChart3,
   Check,
+  Gem,
   HelpCircle,
   Lock,
   Play,
@@ -51,7 +52,7 @@ import {
   RunSummary,
   SaveData,
 } from '../game/types';
-import { Coins, formatTime, WeaponIcon } from './GameIcons';
+import { formatTime, WeaponIcon } from './GameIcons';
 import { WeaponArtwork } from './UpgradeArtwork';
 
 export type MenuPanel =
@@ -66,12 +67,12 @@ export type MenuPanel =
 
 export function PanelShell({
   title,
-  coins,
+  shards,
   onClose,
   children,
 }: {
   title: string;
-  coins?: number;
+  shards?: number;
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -83,10 +84,10 @@ export function PanelShell({
             {title}
           </h2>
           <div className="flex items-center gap-3">
-            {coins !== undefined && (
-              <div className="px-panel-soft font-mono-num flex items-center gap-1.5 px-3 py-1 text-sm font-bold text-[#d9a441]">
-                <Coins className="h-4 w-4" />
-                <span>{coins}</span>
+            {shards !== undefined && (
+              <div className="px-panel-soft font-mono-num flex items-center gap-1.5 px-3 py-1 text-sm font-bold text-[#c4a7ff]">
+                <Gem className="h-4 w-4" />
+                <span>{shards}</span>
               </div>
             )}
             <button
@@ -123,10 +124,10 @@ export function LoadoutPanel({
       onUpdate({ ...save, selectedCharacter: id });
       return;
     }
-    if (save.coins >= ch.unlockCost) {
+    if (save.shards >= ch.unlockCost) {
       onUpdate({
         ...save,
-        coins: save.coins - ch.unlockCost,
+        shards: save.shards - ch.unlockCost,
         unlockedCharacters: [...save.unlockedCharacters, id],
         selectedCharacter: id,
       });
@@ -134,7 +135,7 @@ export function LoadoutPanel({
   };
 
   return (
-    <PanelShell title="Characters, Arena & Mode" coins={save.coins} onClose={onClose}>
+    <PanelShell title="Characters, Arena & Mode" shards={save.shards} onClose={onClose}>
       <div className="flex flex-col gap-6">
         {/* Characters */}
         <section>
@@ -143,7 +144,7 @@ export function LoadoutPanel({
             {CHARACTER_LIST.map((ch) => {
               const unlocked = save.unlockedCharacters.includes(ch.id);
               const selected = save.selectedCharacter === ch.id;
-              const canAfford = save.coins >= ch.unlockCost;
+              const canAfford = save.shards >= ch.unlockCost;
               return (
                 <button
                   key={ch.id}
@@ -326,25 +327,25 @@ export function UpgradesPanel({
 }) {
   const buy = (id: string, cost: number, maxLv: number) => {
     const cur = save.permUpgrades[id] || 0;
-    if (cur >= maxLv || save.coins < cost) return;
+    if (cur >= maxLv || save.shards < cost) return;
     onUpdate({
       ...save,
-      coins: save.coins - cost,
+      shards: save.shards - cost,
       permUpgrades: { ...save.permUpgrades, [id]: cur + 1 },
     });
   };
 
   return (
-    <PanelShell title="Permanent Upgrades" coins={save.coins} onClose={onClose}>
+    <PanelShell title="Permanent Upgrades" shards={save.shards} onClose={onClose}>
       <p className="mb-5 text-sm text-white/65">
-        Spend coins earned from runs to permanently strengthen every survivor.
+        Spend rare Soul Shards earned from elite kills, bosses, survival milestones and achievements to permanently strengthen every survivor.
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {PERM_UPGRADES.map((u) => {
           const lv = save.permUpgrades[u.id] || 0;
           const maxed = lv >= u.maxLevel;
           const cost = getPermUpgradeCost(u, lv);
-          const canAfford = save.coins >= cost && !maxed;
+          const canAfford = save.shards >= cost && !maxed;
           return (
             <div
               key={u.id}
@@ -420,7 +421,7 @@ export function AchievementsPanel({ save, onClose }: { save: SaveData; onClose: 
                     <Check className="h-3.5 w-3.5" /> Unlocked
                   </span>
                 ) : (
-                  <span className="font-mono-num text-xs text-[#c98a2e]">+{a.rewardCoins}</span>
+                  <span className="font-mono-num text-xs text-[#c98a2e]">+{a.rewardShards} Shards</span>
                 )}
               </div>
               <p className="mt-1 text-xs text-white/65">{a.description}</p>
@@ -1164,7 +1165,8 @@ export function RunSummaryModal({
             ['XP Collected', summary.totalXpCollected.toLocaleString()],
             ['Bosses', String(summary.bossesDefeated)],
             ['Best Hit', summary.highestHit.toLocaleString()],
-            ['Coins Earned', `+${summary.coinsEarned + summary.bonusCoins}`],
+            ['Gold Earned', `+${summary.coinsEarned + summary.bonusCoins}`],
+            ['Soul Shards', `+${summary.shardsEarned}`],
           ].map(([k, v]) => (
             <div key={k} className="border-2 border-[#120a0c] bg-[#1b1114] px-3 py-2.5 text-center">
               <div className="text-[10px] font-bold uppercase text-white/60">{k}</div>
@@ -1201,7 +1203,7 @@ export function RunSummaryModal({
             onClick={onRewardedDouble}
             className="px-btn-gold flex h-11 w-full items-center justify-center gap-2 font-display text-xs font-bold uppercase"
           >
-            Watch Ad to Double Coins
+            Watch Ad to Double Soul Shards
           </button>
         )}
 

@@ -10,6 +10,7 @@ export function createDefaultSave(): SaveData {
   return {
     version: SAVE_VERSION,
     coins: 0,
+    shards: 0,
     unlockedCharacters: ['wanderer', 'berserker', 'arcanist', 'engineer'],
     unlockedMaps: ['forgotten_forest', 'volcanic_wasteland', 'frozen_abyss', 'corrupted_void'],
     unlockedModes: ['classic', 'daily'],
@@ -93,6 +94,9 @@ export function loadSave(): SaveData {
     return {
       ...base,
       ...parsed,
+      // Convert the old permanent-progression balance once at a conservative 10:1 rate.
+      coins: 0,
+      shards: Math.max(0, Math.floor(Number(parsed.shards ?? ((parsed as Partial<SaveData> & { coins?: number }).coins ?? 0) / 10))),
       version: SAVE_VERSION,
       selectedCharacter,
       selectedMap,
