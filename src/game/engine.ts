@@ -458,6 +458,7 @@ export class StriderfallEngine {
   private flashUid = 1;
   private lastMassiveHitTime = 0;
   private lastCritVfxTime = 0;
+  private lastImpactVfxTime = 0;
   private runSummary: RunSummary | null = null;
   private enemyUid = 1;
   private dmgUid = 1;
@@ -1189,6 +1190,8 @@ export class StriderfallEngine {
     const luckLv = p.luck || 0;
     const goldLv = p.gold || 0;
     const pickLv = p.pickup || 0;
+    const critLv = p.critChance || 0;
+    const hasteLv = p.attackSpeed || 0;
 
     const maxHp = Math.round(ch.stats.maxHp + hpLv * 12);
     this.stats = {
@@ -1201,8 +1204,8 @@ export class StriderfallEngine {
       hpRegen: 0.25,
       moveSpeed: ch.stats.moveSpeed * (1 + spdLv * 0.06),
       damageMult: ch.stats.damageMult * (1 + dmgLv * 0.06),
-      attackSpeedMult: ch.stats.attackSpeedMult,
-      critChance: ch.stats.critChance,
+      attackSpeedMult: ch.stats.attackSpeedMult * (1 + hasteLv * 0.035),
+      critChance: Math.min(0.65, ch.stats.critChance + critLv * 0.025),
       critDamage: 1.75,
       extraProjectiles: ch.id === 'pyromancer' ? 1 : 0,
       areaMult: ch.stats.areaMult,
@@ -2591,6 +2594,15 @@ export class StriderfallEngine {
     dmg = Math.max(1, Math.round(dmg));
     e.hp -= dmg;
     e.hitFlash = 0.1;
+
+    // Heavy strikes get a compact impact burst, throttled globally to protect frame time.
+    if (dmg >= Math.max(55, e.maxHp * 0.075) && this.runTime - this.lastImpactVfxTime > 0.16) {
+      this.lastImpactVfxTime = this.runTime;
+      const impactColor = isSuperCrit ? 0xe879f9 : isCrit ? 0xfbbf24 : 0xffffff;
+      this.spawnBurst(e.x, e.bossId ? 2.8 : 1.15, e.z, impactColor, e.bossId ? 12 : 5, e.bossId ? 7 : 4.5);
+      this.spawnSlashRing(e.x, e.z, impactColor, 0.2, e.bossId ? 1.15 : 0.48, 2.4, 0.16, e.bossId ? 2.7 : 0.18);
+      this.shakeIntensity = Math.max(this.shakeIntensity, e.bossId ? 0.16 : 0.045);
+    }
 
     // Make high-value hits readable without flooding the arena with effects.
     // A short global cooldown keeps multi-projectile weapons performant.
