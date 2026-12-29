@@ -1765,8 +1765,23 @@ function getStatEvolutionHint(statKey: string, weapons: ActiveWeaponState[]): st
   if (statKey === 'crit' && ownedIds.has('wind_blades')) {
     return '★ Builds toward Tempest Gale (Wind Blades)';
   }
+  if (statKey === 'crit' && ownedIds.has('reaping_cross')) {
+    return '★ Builds toward Grave Tempest (Grave Cross)';
+  }
+  if (statKey === 'crit' && ownedIds.has('shadow_daggers')) {
+    return '★ Builds toward Phantom Barrage (Ritual Daggers)';
+  }
   if (statKey === 'area' && ownedIds.has('arcane_laser')) {
-    return '★ Builds toward Prism Beam (Arcane Laser)';
+    return '★ Builds toward Prism Beam (Soul Lantern)';
+  }
+  if (statKey === 'area' && ownedIds.has('bone_lash')) {
+    return '★ Builds toward Bone Cathedral (Spine Whip)';
+  }
+  if (statKey === 'area' && ownedIds.has('meteor_core')) {
+    return '★ Builds toward Starfall Cataclysm (Falling Star)';
+  }
+  if (statKey === 'lifesteal' && ownedIds.has('blood_leech')) {
+    return '★ Builds toward Blood Harvest (Blood Chalice)';
   }
   return undefined;
 }
