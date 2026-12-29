@@ -33,7 +33,7 @@ import {
   RunLengthId,
   SaveData,
 } from '../game/types';
-import { Coins, WeaponIcon } from './GameIcons';
+import { Gem, WeaponIcon } from './GameIcons';
 import { WeaponArtwork } from './UpgradeArtwork';
 
 export type SetupStep = 'character' | 'biome' | 'mode';
@@ -70,7 +70,7 @@ export function RunSetupScreen({
   const startingWeapon = WEAPONS[selectedChar.startingWeapon];
   const exclusiveWeapons = WEAPON_LIST.filter((w) => w.exclusiveTo?.includes(selectedChar.id));
   const charUnlocked = save.unlockedCharacters.includes(selectedChar.id);
-  const canAffordChar = save.coins >= selectedChar.unlockCost;
+  const canAffordChar = save.shards >= selectedChar.unlockCost;
   const selectedMap = MAPS[save.selectedMap] || MAPS.forgotten_forest;
   const modeUnlock = getModeUnlockStatus(save.selectedMode, save.stats);
   const activeModeId: GameModeId = modeUnlock.unlocked ? save.selectedMode : 'classic';
@@ -84,7 +84,7 @@ export function RunSetupScreen({
     if (charUnlocked || !canAffordChar) return;
     onUpdate({
       ...save,
-      coins: save.coins - selectedChar.unlockCost,
+      shards: save.shards - selectedChar.unlockCost,
       unlockedCharacters: [...save.unlockedCharacters, selectedChar.id],
     });
   };
@@ -120,8 +120,8 @@ export function RunSetupScreen({
             <span>{selectedMode.name}</span>
           </div>
           <div className="px-panel-soft font-mono-num flex h-9 items-center gap-2 px-3 text-sm font-bold text-[#d9a441]">
-            <Coins className="h-4 w-4" />
-            <span className="px-text-stroke-sm">{save.coins}</span>
+            <Gem className="h-4 w-4" />
+            <span className="px-text-stroke-sm">{save.shards}</span>
           </div>
         </div>
       </div>
@@ -181,7 +181,7 @@ export function RunSetupScreen({
                       </span>
                       {!unlocked && (
                         <span className="font-mono-num text-[9px] font-bold text-[#d9a441]">
-                          {ch.unlockCost}g
+                          {ch.unlockCost} shards
                         </span>
                       )}
                       {selected && (
@@ -318,8 +318,8 @@ export function RunSetupScreen({
                 <Lock className="h-4 w-4" />
                 <span>
                   {canAffordChar
-                    ? `Unlock ${selectedChar.name.split(' ')[0]} · ${selectedChar.unlockCost}g`
-                    : `Need ${selectedChar.unlockCost}g`}
+                    ? `Unlock ${selectedChar.name.split(' ')[0]} · ${selectedChar.unlockCost} shards`
+                    : `Need ${selectedChar.unlockCost} shards`}
                 </span>
               </button>
             ) : (
@@ -355,7 +355,7 @@ export function RunSetupScreen({
                   {selectedChar.role}
                 </div>
                 <div className="mt-0.5 text-[10px] font-bold text-white/60">
-                  {charUnlocked ? 'Ready for battle' : `Locked · ${selectedChar.unlockCost}g`}
+                  {charUnlocked ? 'Ready for battle' : `Locked · ${selectedChar.unlockCost} shards`}
                 </div>
               </div>
             </div>
