@@ -424,6 +424,7 @@ export class StriderfallEngine {
   private kills = 0;
   private coinsEarned = 0;
   private coinsSpent = 0;
+  private shardsEarned = 0;
   private chestsOpened = 0;
   private chestCantAffordCd = 0;
   private stage = 1;
@@ -967,10 +968,12 @@ export class StriderfallEngine {
     if (!this.runSummary || this.currentRunRewardedClaimed) return;
     this.currentRunRewardedClaimed = true;
     const extra = this.runSummary.coinsEarned + this.runSummary.bonusCoins;
-    this.save.coins += extra;
+    const extraShards = this.runSummary.shardsEarned;
+    this.save.shards += extraShards;
     this.runSummary = {
       ...this.runSummary,
       bonusCoins: this.runSummary.bonusCoins + extra,
+      shardsEarned: this.runSummary.shardsEarned + extraShards,
       rewardedDoubleAvailable: false,
     };
     this.onSaveChange({ ...this.save });
@@ -1047,6 +1050,7 @@ export class StriderfallEngine {
     this.kills = 0;
     this.coinsEarned = 0;
     this.coinsSpent = 0;
+    this.shardsEarned = 0;
     this.bossesDefeated = 0;
     this.highestHit = 0;
     this.chestsOpened = 0;
@@ -2737,6 +2741,7 @@ export class StriderfallEngine {
         this.spawnGem(e.x + Math.cos(a) * 2.5, e.z + Math.sin(a) * 2.5, Math.round(e.xp / 10), 'xp');
       }
       this.coinsEarned += Math.round(e.gold * this.stats.goldMult * DIFFICULTY_MULT[this.save.selectedDifficulty].coins);
+      this.shardsEarned += 5;
       this.shakeIntensity = Math.max(this.shakeIntensity, 0.7);
       this.hitstopTimer = 0.08;
       cgHappyTime();
@@ -2755,6 +2760,7 @@ export class StriderfallEngine {
         this.spawnArtifact(e.x - 0.8, e.z + 0.6, pickRandomArtifact());
       }
       this.coinsEarned += Math.round(e.gold * this.getEffectiveGoldMult());
+      this.shardsEarned += 1;
       this.shakeIntensity = Math.max(this.shakeIntensity, 0.35);
       this.triggerFlash('#fbbf24', 0.16);
     } else {
@@ -3741,8 +3747,8 @@ export class StriderfallEngine {
       const val = this.save.stats[a.statKey];
       if (val >= a.target) {
         this.save.achievements.push(a.id);
-        bonusCoins += a.rewardCoins;
-        newAch.push(a.name);
+        this.shardsEarned += a.rewardShards;
+        newAch.push(`${a.name} (+${a.rewardShards} Shards)`);
       }
     }
 
@@ -3759,7 +3765,10 @@ export class StriderfallEngine {
     }
     this.save.unlockedModes = updatedModes;
 
-    this.save.coins += totalRunCoins + bonusCoins;
+    // Gold is run-only. Soul Shards are the sole persistent currency.
+    this.shardsEarned += Math.floor(this.runTime / 240);
+    if (victory) this.shardsEarned += 3;
+    this.save.shards += this.shardsEarned;
     this.pendingNewAchievements = newAch;
 
     const topWeapons = [...this.activeWeapons]
@@ -3778,6 +3787,7 @@ export class StriderfallEngine {
       bossesDefeated: this.bossesDefeated,
       coinsEarned: totalRunCoins,
       bonusCoins,
+      shardsEarned: this.shardsEarned,
       highestHit: this.highestHit,
       isNewBestTime,
       isNewBestLevel,
@@ -4504,7 +4514,7 @@ export class StriderfallEngine {
         ? 2.4
         : this.stageTime < 25
         ? 1.95 - (this.stageTime / 25) * 0.45
-        : Math.max(0.32, 1.48 - (minutes - 0.35) * 0.14);
+        : Math.max(0.62, 1.55 - (minutes - 0.35) * 0.11);
       const swarmMult = this.activeMutators.has('swarm_tide') ? 1.45 : 1.0;
       this.spawnTimer = baseInterval / (diff.spawn * swarmMult);
 
@@ -4514,7 +4524,7 @@ export class StriderfallEngine {
         ? 2
         : this.stageTime < 20
         ? 1
-        : Math.min(8, 2 + Math.floor(minutes * 0.85));
+        : Math.min(5, 1 + Math.floor(minutes * 0.62));
       for (let i = 0; i < batchSize; i++) {
         if (this.enemies.length >= maxEnemies) break;
         this.spawnEnemy(this.rollEnemyType(minutes));
