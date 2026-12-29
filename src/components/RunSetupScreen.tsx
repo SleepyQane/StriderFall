@@ -4,6 +4,7 @@ import {
   Check,
   Clock,
   Flame,
+  Gem,
   Lock,
   Play,
   Shield,
@@ -33,7 +34,7 @@ import {
   RunLengthId,
   SaveData,
 } from '../game/types';
-import { Gem, WeaponIcon } from './GameIcons';
+import { WeaponIcon } from './GameIcons';
 import { WeaponArtwork } from './UpgradeArtwork';
 
 export type SetupStep = 'character' | 'biome' | 'mode';
