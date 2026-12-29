@@ -1203,7 +1203,7 @@ export function RunSummaryModal({
             onClick={onRewardedDouble}
             className="px-btn-gold flex h-11 w-full items-center justify-center gap-2 font-display text-xs font-bold uppercase"
           >
-            Watch Ad to Double Rewards
+            Watch Ad to Double Soul Shards
           </button>
         )}
 
