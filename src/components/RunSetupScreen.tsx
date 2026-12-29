@@ -212,28 +212,50 @@ export function RunSetupScreen({
               <div className="flex flex-col gap-1.5">
                 {MAP_LIST.map((m) => {
                   const active = save.selectedMap === m.id;
+                  const unlocked = save.unlockedMaps.includes(m.id);
+                  const canAfford = save.shards >= m.unlockCost;
+                  const chooseMap = () => {
+                    if (unlocked) {
+                      onUpdate({ ...save, selectedMap: m.id });
+                      return;
+                    }
+                    if (!canAfford) return;
+                    onUpdate({
+                      ...save,
+                      shards: save.shards - m.unlockCost,
+                      unlockedMaps: [...save.unlockedMaps, m.id],
+                      selectedMap: m.id,
+                    });
+                  };
                   return (
                     <button
                       key={m.id}
-                      onClick={() => onUpdate({ ...save, selectedMap: m.id as MapId })}
+                      onClick={chooseMap}
+                      disabled={!unlocked && !canAfford}
                       style={{
                         borderColor: active ? '#ffffff' : '#120a0c',
                         boxShadow: active ? `inset 3px 0 0 ${m.accent}` : undefined,
+                        opacity: !unlocked && !canAfford ? 0.58 : 1,
                       }}
                       className={`flex items-center justify-between border-[3px] px-2.5 py-2 text-left transition ${
                         active ? 'bg-[#3a1f24]' : 'bg-[#1b1114] hover:bg-[#2a181c]'
                       }`}
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 pr-2">
                         <div className="font-display text-xs font-bold uppercase" style={{ color: m.accent }}>
                           {m.name}
                         </div>
-                        <div className="text-[10px] text-white/70">
-                          Boss: {BOSSES[m.bossId].name}
-                        </div>
+                        <div className="text-[10px] text-white/70">{m.description}</div>
+                        <div className="text-[10px] text-white/55">Boss: {BOSSES[m.bossId].name}</div>
                       </div>
-                      {active && (
+                      {!unlocked ? (
+                        <span className="flex shrink-0 items-center gap-1 font-mono-num text-[10px] font-bold text-[#f4c96b]">
+                          <Lock className="h-3 w-3" /> {m.unlockCost} shards
+                        </span>
+                      ) : active ? (
                         <Check className="h-4 w-4 shrink-0 text-[#d9a441] stroke-[3]" />
+                      ) : (
+                        <span className="text-[9px] font-bold uppercase text-white/50">Select</span>
                       )}
                     </button>
                   );
