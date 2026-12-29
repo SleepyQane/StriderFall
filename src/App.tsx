@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Lock, Play, Volume2, VolumeX } from 'lucide-react';
+import { Gem, Lock, Play, Volume2, VolumeX } from 'lucide-react';
 import { GameHUD } from './components/GameHUD';
 import {
   Award,
@@ -196,9 +196,9 @@ export default function App() {
       const lv = save.permUpgrades[u.id] ?? 0;
       if (lv >= u.maxLevel) return false;
       const cost = u.baseCost + lv * u.costStep;
-      return save.coins >= cost;
+      return save.shards >= cost;
     });
-  }, [save.coins, save.permUpgrades]);
+  }, [save.shards, save.permUpgrades]);
 
   const nextGoal = useMemo(() => {
     const lockableModes: GameModeId[] = ['endless', 'boss_rush', 'challenge'];
@@ -221,13 +221,13 @@ export default function App() {
       return {
         title: `Unlock ${lockedChar.name}`,
         desc: lockedChar.unlockHint || `${lockedChar.unlockCost} coins`,
-        progress: Math.min(save.coins, lockedChar.unlockCost),
+        progress: Math.min(save.shards, lockedChar.unlockCost),
         target: lockedChar.unlockCost,
-        pct: Math.min(100, Math.round((save.coins / lockedChar.unlockCost) * 100)),
+        pct: Math.min(100, Math.round((save.shards / lockedChar.unlockCost) * 100)),
       };
     }
     return null;
-  }, [save.coins, save.stats, save.unlockedCharacters]);
+  }, [save.shards, save.stats, save.unlockedCharacters]);
 
   const formatBestTime = (sec: number) => {
     const s = Math.floor(sec);
@@ -274,8 +274,8 @@ export default function App() {
                 {hud?.muted ? <VolumeX className="h-4 w-4 text-white/55" /> : <Volume2 className="h-4 w-4 text-[#f7cf6c]" />}
               </button>
               <div className="px-panel-soft font-mono-num flex h-10 items-center gap-2 px-3.5 text-sm font-bold text-[#fde047]">
-                <Coins className="h-4 w-4" />
-                <span className="px-text-stroke-sm">{save.coins}</span>
+                <Gem className="h-4 w-4" />
+                <span className="px-text-stroke-sm">{save.shards}</span>
               </div>
             </div>
           </div>
