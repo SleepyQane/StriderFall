@@ -4792,6 +4792,17 @@ export class StriderfallEngine {
       }
 
       if (e.bossId) {
+        // Final phase below 22% HP: a short, clearly telegraphed last stand.
+        if (e.phase === 2 && e.hp <= e.maxHp * 0.22) {
+          e.phase = 3;
+          e.speed *= 1.12;
+          this.showBanner(`${BOSSES[e.bossId].name}: FINAL FORM`, 'Final phase · Keep moving and watch the gaps', '#fbbf24');
+          this.spawnSlashRing(e.x, e.z, 0xfbbf24, 1.2, 13, 1.45, 0.62);
+          this.spawnBurst(e.x, 3.5, e.z, BOSSES[e.bossId].accentHex, 42, 11);
+          this.triggerFlash('#fbbf24', 0.3);
+          this.shakeIntensity = Math.max(this.shakeIntensity, 0.82);
+          sound.playBossHorn();
+        }
         // Boss AI with Phase 2 enrage below 50% HP!
         if (e.phase === 1 && e.hp <= e.maxHp * 0.5) {
           e.phase = 2;
@@ -4806,14 +4817,31 @@ export class StriderfallEngine {
         }
         e.aiTimer -= dt;
         if (e.aiTimer <= 0) {
-          e.aiTimer = e.phase === 2 ? 2.4 : 3.4;
+          e.aiTimer = e.phase === 3 ? 2.75 : e.phase === 2 ? 2.8 : 3.4;
           const pattern = Math.random();
           if (e.phase === 2) {
             for (let k = 1; k <= 3; k++) {
               this.spawnZone(e.x + dx * (k / 3), e.z + dz * (k / 3), 3, 0.8 + k * 0.25, Math.round(e.damage * 0.6), 'boss_slam');
             }
           }
-          if (e.bossId === 'pale_mother' && pattern < 0.65) {
+          if (e.phase === 3) {
+            // Rotating eight-point hazard ring with a deliberate two-slot escape route.
+            // Telegraphs remain visible before damage resolves through the zone lifetime.
+            const offset = Math.random() * Math.PI * 2;
+            const safeGap = Math.floor(Math.random() * 8);
+            for (let k = 0; k < 8; k++) {
+              if (k === safeGap || k === (safeGap + 1) % 8) continue;
+              const a = offset + (k / 8) * Math.PI * 2;
+              const zx = this.playerX + Math.cos(a) * 8.5;
+              const zz = this.playerZ + Math.sin(a) * 8.5;
+              this.spawnZone(zx, zz, 2.65, 1.35, Math.round(e.damage * 0.62), 'boss_slam');
+            }
+            const aim = Math.atan2(dz, dx);
+            for (const off of [-0.28, 0, 0.28]) {
+              this.spawnEnemyOrb(e.x, e.z, Math.cos(aim + off) * 10.5, Math.sin(aim + off) * 10.5, Math.round(e.damage * 0.48), BOSSES[e.bossId].accentHex);
+            }
+          }
+          if (e.phase !== 3 && e.bossId === 'pale_mother' && pattern < 0.65) {
             if (pattern < 0.33 && this.enemies.length < 110) {
               const count = e.phase === 2 ? 4 : 2;
               for (let m = 0; m < count; m++) {
