@@ -469,10 +469,10 @@ export const EVOLUTIONS: Record<EvolutionId, EvolutionDef> = {
   },
   blood_harvest: {
     id: 'blood_harvest', name: 'Blood Harvest', baseWeapon: 'blood_leech',
-    requirementLabel: 'Blood Chalice Lv.4 + 10% Life Steal',
+    requirementLabel: 'Blood Chalice Lv.4 + 3% Life Steal',
     description: 'A crimson harvest drains entire clusters and restores a portion of your vitality.',
     color: '#fb7185', accentHex: 0xfb7185,
-    check: (weapons, stats) => { const w = weapons.find((x) => x.id === 'blood_leech'); return Boolean(w && !w.evolved && w.level >= 4 && stats.lifeSteal >= 0.1); },
+    check: (weapons, stats) => { const w = weapons.find((x) => x.id === 'blood_leech'); return Boolean(w && !w.evolved && w.level >= 4 && stats.lifeSteal >= 0.03); },
   },
   starfall_cataclysm: {
     id: 'starfall_cataclysm', name: 'Starfall Cataclysm', baseWeapon: 'meteor_core',
@@ -1511,8 +1511,9 @@ export function getPermUpgradeCost(def: PermUpgradeDef, currentLevel: number): n
   return def.baseCost + currentLevel * def.costStep;
 }
 
-function rollRarity(luck: number): Rarity {
-  const r = Math.random() * 100 - Math.min(28, (luck - 1) * 28);
+function rollRarity(luck: number, level = 1): Rarity {
+  const levelBias = Math.min(10, Math.max(0, level - 5) * 0.35);
+  const r = Math.random() * 100 - Math.min(28, (luck - 1) * 28) - levelBias;
   if (r < 3.5) return 'legendary';
   if (r < 12) return 'epic';
   if (r < 28) return 'rare';
@@ -1815,7 +1816,7 @@ export function generateUpgradeChoices(
   const upgradeable = weapons.filter((w) => !w.evolved && w.level < 6 && !isBanished(`weapon:${w.id}`));
   for (const w of upgradeable) {
     const def = WEAPONS[w.id];
-    const rarity = rollRarity(stats.luck);
+    const rarity = rollRarity(stats.luck, level);
     const mult = RARITY_CONFIG[rarity].mult;
     const bonusDmg = Math.round(10 * mult);
     const bonusSpd = Math.round(5 * mult);
@@ -1867,7 +1868,7 @@ export function generateUpgradeChoices(
         title: def.name,
         description: def.description,
         category: 'weapon',
-        rarity: level <= 3 ? 'uncommon' : rollRarity(stats.luck),
+        rarity: level <= 3 ? 'uncommon' : rollRarity(stats.luck, level),
         weaponId: def.id,
         isNewWeapon: true,
         levelAfter: 1,
@@ -2046,7 +2047,7 @@ export function generateUpgradeChoices(
     .filter((t) => !isBanished(`stat:${t.key}`))
     .sort(() => Math.random() - 0.5);
   for (const t of shuffledStats.slice(0, 6)) {
-    const rarity = t.key === 'proj' ? 'epic' : t.key === 'glass' ? 'rare' : rollRarity(stats.luck);
+    const rarity = t.key === 'proj' ? 'epic' : t.key === 'glass' ? 'rare' : rollRarity(stats.luck, level);
     const mult = RARITY_CONFIG[rarity].mult;
     candidates.push({
       id: `stat_${t.key}_${choiceUid++}`,
