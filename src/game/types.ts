@@ -650,22 +650,32 @@ export function getMapPlateaus(mapId: MapId): TerrainPlateauDef[] {
 }
 
 export function getMapHills(mapId: MapId): TerrainHillDef[] {
+  // Broad, overlapping landforms create readable ridgelines and valleys without
+  // narrow spikes that would snag the player, enemies, or boss pathing.
   if (mapId === 'forgotten_forest') {
     return [
-      { cx: 44, cz: -38, radius: 24, height: 4.6 },
-      { cx: -46, cz: 42, radius: 26, height: 4.2 },
-      { cx: 6, cz: -58, radius: 22, height: 3.1 },
+      { cx: 44, cz: -38, radius: 34, height: 6.2 },
+      { cx: -46, cz: 42, radius: 36, height: 5.8 },
+      { cx: 6, cz: -58, radius: 30, height: 4.8 },
+      { cx: 92, cz: 54, radius: 32, height: 5.1 },
+      { cx: -104, cz: -72, radius: 34, height: 5.4 },
     ];
   }
   if (mapId === 'volcanic_wasteland') {
     return [
-      { cx: -42, cz: 42, radius: 26, height: 3.8 },
-      { cx: 56, cz: 18, radius: 22, height: 3.2 },
+      { cx: -42, cz: 42, radius: 36, height: 5.8 },
+      { cx: 56, cz: 18, radius: 32, height: 5.2 },
+      { cx: -102, cz: -62, radius: 34, height: 5.6 },
+      { cx: 112, cz: -78, radius: 38, height: 6.0 },
+      { cx: 8, cz: 116, radius: 30, height: 4.6 },
     ];
   }
   return [
-    { cx: 46, cz: -14, radius: 22, height: 3.0 },
-    { cx: 36, cz: 46, radius: 24, height: 2.8 },
+    { cx: 46, cz: -14, radius: 34, height: 5.2 },
+    { cx: 36, cz: 46, radius: 36, height: 5.0 },
+    { cx: -92, cz: -64, radius: 34, height: 5.4 },
+    { cx: 108, cz: 78, radius: 38, height: 5.8 },
+    { cx: -112, cz: 88, radius: 32, height: 4.8 },
   ];
 }
 
@@ -748,7 +758,7 @@ export function getTerrainPathFactor(x: number, z: number, mapId: MapId): number
 /**
  * Deterministic 3D terrain elevation shared identically across the ground mesh,
  * props, player movement, enemies, pickups, chests, shrines, and camera checks.
- * Mostly flat playable ground with a few large hills, flat-topped plateaus + ramps,
+ * A level spawn clearing opening into rolling hills, broad ridges, flat-topped plateaus + ramps,
  * and a flat horizon outside the rim (no bowl/dome curve!).
  */
 // Raised rock platforms sit on top of the natural terrain
@@ -764,22 +774,26 @@ function baseTerrainHeightAt(x: number, z: number, mapId: MapId): number {
   const r = Math.hypot(x, z);
   const spawnFlat = smoothstep(10.0, 20.0, r);
 
-  // Very gentle micro undulation so the ground feels organic without hurting combat sightlines
+  // Broad, low-frequency terrain undulation. The spawn clearing stays level,
+  // while the outer arena has visible rises, dips, saddles, and dune shoulders.
   let h = 0;
   if (mapId === 'volcanic_wasteland') {
-    // Subtle rolling sand dunes across the desert floor
     const dune =
-      Math.sin(x * 0.032 + z * 0.022 + 0.6) * 0.85 +
-      Math.cos(x * 0.055 - z * 0.042 + 1.2) * 0.35;
+      Math.sin(x * 0.024 + z * 0.018 + 0.6) * 1.65 +
+      Math.cos(x * 0.041 - z * 0.034 + 1.2) * 0.72 +
+      Math.sin((x + z) * 0.013 - 0.8) * 0.9;
     h = dune * spawnFlat;
   } else if (mapId === 'forgotten_forest') {
     const roll =
-      Math.sin(x * 0.028 + 0.4) * Math.cos(z * 0.025 - 0.3) * 0.48 +
-      Math.sin((x - z) * 0.042) * 0.18;
+      Math.sin(x * 0.021 + 0.4) * Math.cos(z * 0.019 - 0.3) * 1.25 +
+      Math.sin((x - z) * 0.031) * 0.62 +
+      Math.cos((x + z) * 0.014) * 0.7;
     h = roll * spawnFlat;
   } else {
     const roll =
-      Math.sin(x * 0.026 + 1.1) * Math.cos(z * 0.024 + 0.5) * 0.32;
+      Math.sin(x * 0.022 + 1.1) * Math.cos(z * 0.018 + 0.5) * 1.05 +
+      Math.sin((x + z) * 0.029) * 0.48 +
+      Math.cos((x - z) * 0.012) * 0.72;
     h = roll * spawnFlat;
   }
 

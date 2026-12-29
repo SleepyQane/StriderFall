@@ -20,7 +20,7 @@ export function updateAI(g: any, dt: number): void {
     if (e.bossId) {
       // Expanding ground ring: the answer is to jump it
       if (e.skill <= 0 && d < 24) {
-        e.skill = e.phase === 2 ? 5 : 8;
+        e.skill = e.phase >= 3 ? 6.2 : e.phase === 2 ? 5 : 8;
         waves.push({ x: e.x, z: e.z, r: 2, hit: false, damage: Math.round(e.damage * 0.7), next: 0 });
         if (e.phase === 2) waves.push({ x: e.x, z: e.z, r: -7, hit: false, damage: Math.round(e.damage * 0.7), next: 0 });
         g.showBanner('Shockwave', 'JUMP!', '#f97316');
