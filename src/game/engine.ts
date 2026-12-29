@@ -4832,8 +4832,15 @@ export class StriderfallEngine {
             for (let k = 0; k < 8; k++) {
               if (k === safeGap || k === (safeGap + 1) % 8) continue;
               const a = offset + (k / 8) * Math.PI * 2;
-              const zx = this.playerX + Math.cos(a) * 8.5;
-              const zz = this.playerZ + Math.sin(a) * 8.5;
+              let zx = this.playerX + Math.cos(a) * 8.5;
+              let zz = this.playerZ + Math.sin(a) * 8.5;
+              // Keep the complete hazard ring inside the playable boundary.
+              const zr = Math.hypot(zx, zz);
+              const zMax = getArenaRadiusAtAngle(Math.atan2(zz, zx), this.currentMapId) - 3.0;
+              if (zr > zMax && zr > 0) {
+                zx *= zMax / zr;
+                zz *= zMax / zr;
+              }
               this.spawnZone(zx, zz, 2.65, 1.35, Math.round(e.damage * 0.62), 'boss_slam');
             }
             const aim = Math.atan2(dz, dx);
