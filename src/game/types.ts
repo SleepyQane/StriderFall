@@ -30,7 +30,13 @@ export type EvolutionId =
   | 'frozen_reaper'
   | 'plague_vortex'
   | 'tempest_gale'
-  | 'prism_beam';
+  | 'prism_beam'
+  | 'grave_tempest'
+  | 'bone_cathedral'
+  | 'blood_harvest'
+  | 'starfall_cataclysm'
+  | 'abyssal_singularity'
+  | 'phantom_barrage';
 
 export type EnemyType =
   | 'stalker'
