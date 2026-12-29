@@ -4841,7 +4841,9 @@ export class StriderfallEngine {
               this.spawnEnemyOrb(e.x, e.z, Math.cos(aim + off) * 10.5, Math.sin(aim + off) * 10.5, Math.round(e.damage * 0.48), BOSSES[e.bossId].accentHex);
             }
           }
-          if (e.phase !== 3 && e.bossId === 'pale_mother' && pattern < 0.65) {
+          if (e.phase === 3) {
+            // Final-phase pattern above is the complete attack for this cycle.
+          } else if (e.bossId === 'pale_mother' && pattern < 0.65) {
             if (pattern < 0.33 && this.enemies.length < 110) {
               const count = e.phase === 2 ? 4 : 2;
               for (let m = 0; m < count; m++) {
