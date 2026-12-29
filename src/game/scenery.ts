@@ -8,6 +8,8 @@ const PALETTES: Record<string, number[]> = {
   forgotten_forest: [0x3f6b3a, 0x57606a, 0x2f5d3a, 0x5eead4, 0x8b5cf6],
   volcanic_wasteland: [0x7a3b20, 0x3a2a2a, 0x5a2a1c, 0xff7a1a, 0xef4444],
   frozen_abyss: [0x8fb8c9, 0x56708a, 0xdbeafe, 0x7dd3fc, 0xbae6fd],
+  crystal_caverns: [0x4c7897, 0x344d69, 0x9bdcf0, 0x55d9f2, 0xb7f3ff],
+  ashen_highlands: [0x70483b, 0x302522, 0x9b4d32, 0xff7b38, 0xf4b15c],
 };
 const paletteFor = (mapId: string) => PALETTES[mapId] ?? PALETTES.forgotten_forest;
 

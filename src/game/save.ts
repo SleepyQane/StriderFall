@@ -84,8 +84,16 @@ export function loadSave(): SaveData {
     const rawMode = parsed.selectedMode;
     const selectedMode: GameModeId =
       rawMode && unlockedModes.includes(rawMode) ? rawMode : 'classic';
+    const unlockedMaps: MapId[] =
+      Array.isArray(parsed.unlockedMaps) && parsed.unlockedMaps.length > 0
+        ? Array.from(new Set([
+            ...base.unlockedMaps,
+            ...parsed.unlockedMaps.filter((id): id is MapId => Boolean(MAPS[id as MapId])),
+          ]))
+        : base.unlockedMaps;
     const rawMap = parsed.selectedMap as MapId | undefined;
-    const selectedMap: MapId = rawMap && MAPS[rawMap] ? rawMap : 'forgotten_forest';
+    const selectedMap: MapId =
+      rawMap && MAPS[rawMap] && unlockedMaps.includes(rawMap) ? rawMap : 'forgotten_forest';
 
     const rawChar = parsed.selectedCharacter as CharacterId | undefined;
     const selectedCharacter: CharacterId =
@@ -116,10 +124,7 @@ export function loadSave(): SaveData {
               ])
             )
           : base.unlockedCharacters,
-      unlockedMaps:
-        Array.isArray(parsed.unlockedMaps) && parsed.unlockedMaps.length > 0
-          ? Array.from(new Set([...base.unlockedMaps, ...parsed.unlockedMaps]))
-          : base.unlockedMaps,
+      unlockedMaps,
       unlockedModes,
       achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
       discoveredEnemies: Array.isArray(parsed.discoveredEnemies) ? parsed.discoveredEnemies : [],

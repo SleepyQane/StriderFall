@@ -1,6 +1,4 @@
 // The full arsenal. Internal ids are reused slots; everything the player sees and feels is defined here.
-import * as THREE from 'three';
-import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { getTerrainHeightAt } from './types';
 
 export const SHAPES: Record<string, string> = {
@@ -95,194 +93,12 @@ export function applyArsenal(weapons: any, evolutions: any, others: any[] = []):
   }
 }
 
-// The in-game weapon is the icon outline, extruded into 3D and pooled for zero GC / zero per-effect rAF
-const geos = new Map<string, THREE.BufferGeometry>();
-let fallbackGeo: THREE.BufferGeometry | null = null;
-function weaponGeo(shape: string): THREE.BufferGeometry {
-  let geo = geos.get(shape);
-  if (!geo) {
-    const d = SHAPES[shape];
-    if (d) {
-      const data = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${d}"/></svg>`);
-      const shapes = data.paths[0] ? data.paths[0].toShapes() : [];
-      if (shapes.length > 0) {
-        geo = new THREE.ExtrudeGeometry(shapes, { depth: 2.5, bevelEnabled: false });
-        geo.center();
-        geo.scale(1 / 30, -1 / 30, 1 / 30);
-        geos.set(shape, geo);
-      }
-    }
-    if (!geo) {
-      if (!fallbackGeo) fallbackGeo = new THREE.BoxGeometry(0.8, 0.8, 0.25);
-      geo = fallbackGeo;
-    }
-  }
-  return geo;
-}
-
-interface PooledEffect {
-  mesh: THREE.Mesh;
-  mats: [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial];
-  owner: any;
-  elapsed: number;
-  duration: number;
-  pose: (m: THREE.Mesh, t: number) => void;
-  active: boolean;
-}
-
-const MAX_ARSENAL_EFFECTS = 48;
-const activeEffects: PooledEffect[] = [];
-const freeEffects: PooledEffect[] = [];
-
-function createEffectEntry(shape: string): PooledEffect {
-  const mats: [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial] = [
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
-    new THREE.MeshBasicMaterial({ color: 0x444444, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
-  ];
-  const mesh = new THREE.Mesh(weaponGeo(shape), mats);
-  mesh.userData.shared = true;
-  mesh.userData.isArsenalEffect = true;
-  mesh.frustumCulled = false;
-  return { mesh, mats, owner: null, elapsed: 0, duration: 0.3, pose: () => {}, active: false };
-}
-
-function detachEffect(entry: PooledEffect): void {
-  entry.active = false;
-  entry.owner = null;
-  entry.mesh.visible = false;
-  entry.mesh.parent?.remove(entry.mesh);
-}
-
-function animate(g: any, shape: string, color: number, size: number, ms: number, pose: (m: THREE.Mesh, t: number) => void): void {
-  if (!g || g.disposed) return;
-  const host: THREE.Object3D | undefined = g.vfxGroup ?? g.scene;
-  if (!host) return;
-  let entry: PooledEffect;
-  if (activeEffects.length >= MAX_ARSENAL_EFFECTS) {
-    // Reuse the oldest active effect cleanly to keep frame time capped
-    entry = activeEffects.shift()!;
-    detachEffect(entry);
-  } else {
-    entry = freeEffects.pop() ?? createEffectEntry(shape);
-  }
-  entry.owner = g;
-  entry.mesh.geometry = weaponGeo(shape);
-  entry.mesh.scale.setScalar(size);
-  entry.mesh.visible = true;
-  entry.mats[0].color.setHex(color);
-  entry.mats[1].color.setHex(color).multiplyScalar(0.3);
-  entry.mats[0].opacity = 0.92;
-  entry.mats[1].opacity = 0.92;
-  entry.elapsed = 0;
-  entry.duration = Math.max(0.05, ms / 1000);
-  entry.pose = pose;
-  entry.active = true;
-  try {
-    entry.pose(entry.mesh, 0);
-  } catch {
-    detachEffect(entry);
-    freeEffects.push(entry);
-    return;
-  }
-  if (!Number.isFinite(entry.mesh.position.x) || !Number.isFinite(entry.mesh.position.y) || !Number.isFinite(entry.mesh.position.z)) {
-    detachEffect(entry);
-    freeEffects.push(entry);
-    return;
-  }
-  if (entry.mesh.parent !== host) host.add(entry.mesh);
-  activeEffects.push(entry);
-}
-
-/** Steps all active arsenal weapon effects from the main game loop so they pause with the game. */
-export function updateArsenalEffects(dt: number, owner?: any): void {
-  const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
-  for (let i = activeEffects.length - 1; i >= 0; i--) {
-    const e = activeEffects[i];
-    if (owner && e.owner && e.owner !== owner) continue;
-    if (!e.owner || e.owner.disposed || !e.mesh.parent || !Number.isFinite(e.elapsed) || !Number.isFinite(e.duration) || e.duration <= 0) {
-      detachEffect(e);
-      activeEffects.splice(i, 1);
-      freeEffects.push(e);
-      continue;
-    }
-    e.elapsed += safeDt;
-    const t = Math.min(1, e.elapsed / e.duration);
-    let expired = t >= 1;
-    try {
-      e.pose(e.mesh, t);
-    } catch {
-      expired = true;
-    }
-    if (!Number.isFinite(e.mesh.position.x) || !Number.isFinite(e.mesh.position.y) || !Number.isFinite(e.mesh.position.z)) {
-      expired = true;
-    }
-    const alpha = Math.max(0, 1 - t) * 0.92;
-    e.mats[0].opacity = alpha;
-    e.mats[1].opacity = alpha;
-    if (expired) {
-      detachEffect(e);
-      activeEffects.splice(i, 1);
-      freeEffects.push(e);
-    }
-  }
-}
-
-function sweepContainer(container: THREE.Object3D | undefined): void {
-  if (!container) return;
-  for (let i = container.children.length - 1; i >= 0; i--) {
-    const child = container.children[i];
-    if (child.userData?.isArsenalEffect) {
-      child.visible = false;
-      container.remove(child);
-    }
-  }
-}
-
-/** Clears active pooled effects on stage change or restart. */
-export function clearArsenalEffects(owner?: any): void {
-  for (let i = activeEffects.length - 1; i >= 0; i--) {
-    const e = activeEffects[i];
-    if (owner && e.owner && e.owner !== owner) continue;
-    detachEffect(e);
-    activeEffects.splice(i, 1);
-    freeEffects.push(e);
-  }
-  if (owner) {
-    sweepContainer(owner.vfxGroup);
-    sweepContainer(owner.scene);
-  }
-}
-
-/** Disposes cached arsenal geometries and pooled materials when the engine shuts down. */
-export function disposeArsenalEffects(owner?: any): void {
-  clearArsenalEffects(owner);
-  if (owner && activeEffects.length > 0) return;
-  for (const e of freeEffects) {
-    detachEffect(e);
-    e.mats[0].dispose();
-    e.mats[1].dispose();
-  }
-  freeEffects.length = 0;
-  for (const geo of geos.values()) geo.dispose();
-  geos.clear();
-  fallbackGeo?.dispose();
-  fallbackGeo = null;
-}
-
-const ground = (g: any, x: number, z: number) => {
-  const h = getTerrainHeightAt(x, z, g.currentMapId);
-  return Number.isFinite(h) ? h : 0;
-};
-
-// Spinning throw from one point to another
-function throwAt(g: any, shape: string, color: number, x1: number, z1: number, x2: number, z2: number): void {
-  animate(g, shape, color, 0.7, 300, (m, t) => {
-    const x = x1 + (x2 - x1) * t;
-    const z = z1 + (z2 - z1) * t;
-    m.position.set(x, ground(g, x, z) + 1.1 + Math.sin(t * Math.PI), z);
-    m.rotation.set(-Math.PI / 2, 0, t * 12);
-  });
-}
+// Large travelling weapon meshes were removed: attacks now resolve immediately and
+// use the game's compact impact rings/bursts at the exact damage location.
+// These no-op exports preserve the engine lifecycle API without per-attack animation work.
+export function updateArsenalEffects(_dt: number, _owner?: any): void {}
+export function clearArsenalEffects(_owner?: any): void {}
+export function disposeArsenalEffects(_owner?: any): void {}
 
 export function fireArsenal(g: any, w: any, dmg: number, count: number, area: number, range: number): boolean {
   const def = ARSENAL[w.id];
@@ -300,11 +116,16 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
     if (!o || o.hp <= 0) return;
     if (w.id === 'frost_nova' || w.id === 'ice_spear' || w.evolved === 'frozen_reaper') o.freezeTimer = Math.max(o.freezeTimer, w.evolved === 'frozen_reaper' ? 1.45 : 0.8);
     if (w.id === 'thunder_hammer' && !o.bossId && o.hp < o.maxHp * 0.2) mult = 20;
+    // Instant contact feedback is spawned in the same tick as damage, never after a
+    // long weapon-model travel animation.
+    const impactY = getTerrainHeightAt(o.x, o.z, g.currentMapId) + 0.72;
+    g.spawnBurst(o.x, impactY, o.z, color, 5, 3.8);
+    g.spawnSlashRing(o.x, o.z, color, 0.1, 0.68, 0.9, 0.14);
     g.damageEnemy(o, (dmg / (1 + 0.08 * Math.max(0, g.activeWeapons.length - 1))) * mult * (w.evolved ? 1.35 : 1), w.id, kb, sx, sz);
   };
   const blast = (x: number, z: number, r: number, pull = false) => {
     g.spawnSlashRing(x, z, color, 0.3, r, 1.2, 0.35);
-    g.spawnBurst(x, 1, z, color, 10, 7);
+    g.spawnBurst(x, getTerrainHeightAt(x, z, g.currentMapId) + 0.55, z, color, 10, 7);
     for (const o of [...g.enemies]) {
       if (!o || o.hp <= 0) continue;
       if (Math.hypot(o.x - x, o.z - z) > r + o.radius) continue;
@@ -319,16 +140,10 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
   const aim = Math.atan2(near[0].z - pz, near[0].x - px);
 
   if (pattern === 'nova') {
-    // Giant weapon rises over the hero and rocks, like a tolling bell
-    animate(g, def[3], color, 1.6, 450, (m, k) => {
-      m.position.set(g.playerX, ground(g, g.playerX, g.playerZ) + 2.8 + k, g.playerZ);
-      m.rotation.set(0, 0, Math.sin(k * Math.PI * 3) * 0.6);
-    });
     blast(px, pz, range * area);
   } else if (pattern === 'bomb') {
     const targets = w.id === 'hex_burst' ? [...near].sort((a, b) => b.hp - a.hp) : near;
     for (const t of targets.slice(0, hits)) {
-      throwAt(g, def[3], color, px, pz, t.x, t.z);
       const radiusMult = w.evolved === 'inferno_storm' ? 1.28 : w.evolved === 'plague_vortex' ? 1.18 : w.evolved === 'abyssal_singularity' ? 1.35 : 1;
       blast(t.x, t.z, 3.2 * area * radiusMult, w.id === 'gravity_well' || w.evolved === 'plague_vortex' || w.evolved === 'abyssal_singularity');
     }
@@ -339,10 +154,6 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
       if (!t) continue;
       const tx = t.x;
       const tz = t.z;
-      animate(g, def[3], color, w.id === 'meteor_core' ? 1.2 : 0.75, 300, (m, k) => {
-        m.position.set(tx, ground(g, tx, tz) + 0.8 + 8 * (1 - Math.min(1, k * 1.6)), tz);
-        m.rotation.set(0, k * 6, Math.PI);
-      });
       blast(tx, tz, (w.id === 'meteor_core' ? 3 : 1.4) * area * (w.evolved === 'starfall_cataclysm' ? 1.45 : 1));
     }
   } else if (pattern === 'chain') {
@@ -350,14 +161,12 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
     let z = pz;
     const chainTargets = 2 + hits + (w.evolved === 'thunderstorm' || w.evolved === 'phantom_barrage' ? 3 : 0);
     for (const t of near.slice(0, chainTargets)) {
-      throwAt(g, def[3], color, x, z, t.x, t.z);
       x = t.x;
       z = t.z;
       hit(t);
     }
   } else if (pattern === 'drain') {
     for (const t of near.slice(0, 1 + hits)) {
-      throwAt(g, def[3], color, t.x, t.z, px, pz);
       hit(t, 1, 0);
     }
     const drained = Math.min(1 + hits, near.length);
@@ -371,25 +180,10 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
     for (let i = 0; i < arms; i++) {
       const a = aim + (pattern === 'spokes' ? i : i - (arms - 1) / 2) * gap;
       if (pattern === 'cone') {
-        // Swing: the weapon travels across the whole arc
-        animate(g, def[3], color, 1.5, 300, (m, k) => {
-          const at = a - 0.95 + 1.9 * k;
-          const r = Math.min(range * 0.6, 4);
-          const x = g.playerX + Math.cos(at) * r;
-          const z = g.playerZ + Math.sin(at) * r;
-          m.position.set(x, ground(g, x, z) + 1.2, z);
-          m.rotation.set(-Math.PI / 2, 0, -at - Math.PI / 2);
-        });
+        // The arc resolves immediately; each affected enemy gets contact feedback in hit().
       } else if (pattern === 'spokes') {
-        throwAt(g, def[3], color, px, pz, px + Math.cos(a) * range, pz + Math.sin(a) * range);
       } else {
-        // Thrust: the weapon shoots straight out, point first (sleek upright orientation so it never sits flat like a slab)
-        animate(g, def[3], color, 0.82, 230, (m, k) => {
-          const x = px + Math.cos(a) * range * k;
-          const z = pz + Math.sin(a) * range * k;
-          m.position.set(x, ground(g, x, z) + 1.35, z);
-          m.rotation.set(0, -a + Math.PI / 2, -Math.PI / 2);
-        });
+        // The thrust resolves immediately; contact feedback is emitted by hit().
       }
       for (const o of [...near]) {
         if (!o || o.hp <= 0 || done.has(o)) continue;

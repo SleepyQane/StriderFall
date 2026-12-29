@@ -255,7 +255,7 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
     const run = mixer.clipAction(runClip);
     run.setEffectiveTimeScale(cfg.runSpeed);
     const attack = mixer.clipAction(attackClip);
-    attack.setEffectiveTimeScale(cfg.attackSpeed);
+    attack.setEffectiveTimeScale(cfg.attackSpeed * 1.6);
     attack.setLoop(THREE.LoopOnce, 1);
     attack.clampWhenFinished = false;
 
@@ -265,10 +265,28 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
     let lastAttackSeq = rig.body.userData.attackSeq ?? 0;
     const prev = rig.group.position.clone();
 
+    const startAttackAnimation = () => {
+      lastAttackSeq = rig.body.userData.attackSeq ?? 0;
+      attack.stop();
+      attack.reset();
+      attack.setEffectiveTimeScale(cfg.attackSpeed * 1.6);
+      attack.setEffectiveWeight(1);
+      attack.play();
+      if (current !== attack) {
+        current.fadeOut(0.025);
+        attack.fadeIn(0.025);
+        current = attack;
+      }
+    };
+    rig.body.userData.playAttackNow = startAttackAnimation;
+
     const prevDispose = rig.group.userData.disposeExtra as (() => void) | undefined;
     rig.group.userData.disposeExtra = () => {
       prevDispose?.();
       driver.onBeforeRender = () => {};
+      if (rig.body.userData.playAttackNow === startAttackAnimation) {
+        delete rig.body.userData.playAttackNow;
+      }
       mixer.stopAllAction();
       mixer.uncacheRoot(model);
       silhouette.dispose();
@@ -296,16 +314,8 @@ export function attachHeroModel(rig: PlayerRig, heroId: string): void {
       const attackSeq = rig.body.userData.attackSeq ?? 0;
       if (attackSeq !== lastAttackSeq) {
         lastAttackSeq = attackSeq;
-        // Immediate restart on every attack signal — never gated or delayed
-        attack.stop();
-        attack.reset();
-        attack.setEffectiveTimeScale(cfg.attackSpeed);
-        attack.setEffectiveWeight(1);
-        attack.play();
-        if (current !== attack) {
-          current.fadeOut(0.06);
-          current = attack;
-        }
+        // Fallback for attack signals received before the GLB callback was attached.
+        startAttackAnimation();
       } else {
         const attacking = current === attack && attack.isRunning();
         const next = attacking ? attack : speed > 1 ? run : idle;

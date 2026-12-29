@@ -136,8 +136,10 @@ export function buildStylizedWorld(
   useNormalMaps = true
 ): BuiltWorldResult {
   const mapId: MapId = map.id;
-  const isDesert = mapId === 'volcanic_wasteland';
-  const isGraveyard = mapId === 'frozen_abyss' || mapId === 'corrupted_void';
+  const isDesert = mapId === 'volcanic_wasteland' || mapId === 'ashen_highlands';
+  const isCrystal = mapId === 'crystal_caverns';
+  const isAshen = mapId === 'ashen_highlands';
+  const isGraveyard = mapId === 'frozen_abyss' || mapId === 'corrupted_void' || isCrystal;
   const isForest = !isDesert && !isGraveyard;
   const biomeStyle: 'forest' | 'desert' | 'graveyard' = isDesert
     ? 'desert'
@@ -145,7 +147,7 @@ export function buildStylizedWorld(
     ? 'graveyard'
     : 'forest';
 
-  const seed = isDesert ? 9001 : isGraveyard ? 4407 : 1337;
+  const seed = isAshen ? 7717 : isCrystal ? 6631 : isDesert ? 9001 : isGraveyard ? 4407 : 1337;
   const rand = makeSeededRand(seed);
   const obstacles: WorldObstacle[] = [];
   const grassBases: GrassInstanceData[] = [];
@@ -166,7 +168,7 @@ export function buildStylizedWorld(
   // 2. High-res vertex-colored terrain mesh matching getTerrainHeightAt EXACTLY
   const groundMaps = createGroundPBRMaps(map, maxAniso);
   const groundSize = ARENA_OUTER_RADIUS * 2;
-  const segs = 148;
+  const segs = 240;
   const groundGeo = new THREE.PlaneGeometry(groundSize, groundSize, segs, segs);
   groundGeo.rotateX(-Math.PI * 0.5);
 
@@ -178,7 +180,17 @@ export function buildStylizedWorld(
   const cHigh = new THREE.Color();
   const tmpCol = new THREE.Color();
 
-  if (isForest) {
+  if (isCrystal) {
+    cMain.setHex(0x34465d);
+    cAlt.setHex(0x25364e);
+    cPath.setHex(0x718fa6);
+    cHigh.setHex(0x83c9df);
+  } else if (isAshen) {
+    cMain.setHex(0x554039);
+    cAlt.setHex(0x302522);
+    cPath.setHex(0x9a5436);
+    cHigh.setHex(0xe07845);
+  } else if (isForest) {
     cMain.setHex(0x4c7c36); // rich olive-emerald retro forest grass
     cAlt.setHex(0x3b632b);  // deep mossy patches
     cPath.setHex(0x8f744c); // warm dirt trail
@@ -197,7 +209,11 @@ export function buildStylizedWorld(
 
   const rockMaps = createRockPBRMaps(biomeStyle, maxAniso);
   const cDirt = new THREE.Color();
-  if (isForest) {
+  if (isCrystal) {
+    cDirt.setHex(0x1f3148);
+  } else if (isAshen) {
+    cDirt.setHex(0x2a1c19);
+  } else if (isForest) {
     cDirt.setHex(0x8c7a56); // subtle worn earth patches in grass
   } else if (isDesert) {
     cDirt.setHex(0xc49257); // wind-swept darker sand patches
@@ -219,7 +235,7 @@ export function buildStylizedWorld(
     }
 
     // Blend elevated hills / plateau tops for natural height readability
-    const elevT = THREE.MathUtils.clamp((vy - 1.2) / 3.0, 0, 1);
+    const elevT = THREE.MathUtils.clamp((vy - 2.5) / 10.0, 0, 1);
     tmpCol.lerp(cHigh, elevT * (isDesert ? 0.68 : 0.48));
 
     // Blend dirt / gravel trails cleanly onto ground

@@ -70,7 +70,9 @@ export type MapId =
   | 'forgotten_forest'
   | 'volcanic_wasteland'
   | 'frozen_abyss'
-  | 'corrupted_void';
+  | 'corrupted_void'
+  | 'crystal_caverns'
+  | 'ashen_highlands';
 
 export type CharacterId =
   | 'wanderer'
@@ -630,52 +632,82 @@ export interface TerrainHillDef {
 export function getMapPlateaus(mapId: MapId): TerrainPlateauDef[] {
   if (mapId === 'forgotten_forest') {
     return [
-      { cx: -42, cz: -38, rTop: 12, rSlope: 19, height: 3.8, rampAngle: Math.PI * 0.25, rampLength: 16, rampWidth: 8.5 },
-      { cx: 48, cz: 34, rTop: 11, rSlope: 18, height: 3.4, rampAngle: -Math.PI * 0.78, rampLength: 15, rampWidth: 8.0 },
+      { cx: -48, cz: -42, rTop: 16, rSlope: 28, height: 8.2, rampAngle: Math.PI * 0.25, rampLength: 27, rampWidth: 14 },
+      { cx: 52, cz: 42, rTop: 15, rSlope: 27, height: 7.4, rampAngle: -Math.PI * 0.78, rampLength: 26, rampWidth: 13 },
     ];
   }
   if (mapId === 'volcanic_wasteland') {
-    // Desert sandstone mesas with wide runnable ramps
     return [
-      { cx: -46, cz: -28, rTop: 13.5, rSlope: 21, height: 4.4, rampAngle: 0.42, rampLength: 18, rampWidth: 9.5 },
-      { cx: 44, cz: -40, rTop: 11, rSlope: 18, height: 3.6, rampAngle: Math.PI * 0.72, rampLength: 16, rampWidth: 8.5 },
-      { cx: 18, cz: 50, rTop: 10.5, rSlope: 17, height: 3.2, rampAngle: -Math.PI * 0.56, rampLength: 15, rampWidth: 8.0 },
+      { cx: -54, cz: -34, rTop: 18, rSlope: 31, height: 9.2, rampAngle: 0.42, rampLength: 30, rampWidth: 15 },
+      { cx: 54, cz: -46, rTop: 16, rSlope: 29, height: 8.0, rampAngle: Math.PI * 0.72, rampLength: 28, rampWidth: 14 },
+      { cx: 22, cz: 62, rTop: 15, rSlope: 27, height: 7.2, rampAngle: -Math.PI * 0.56, rampLength: 26, rampWidth: 13 },
     ];
   }
-  // Graveyard (frozen_abyss) & legacy fallback: raised terraced crypt mounds with broad ramps
+  if (mapId === 'crystal_caverns') {
+    return [
+      { cx: -58, cz: -38, rTop: 18, rSlope: 32, height: 10.5, rampAngle: 0.55, rampLength: 32, rampWidth: 16 },
+      { cx: 56, cz: 46, rTop: 16, rSlope: 30, height: 9.2, rampAngle: -2.35, rampLength: 30, rampWidth: 15 },
+      { cx: 8, cz: -112, rTop: 15, rSlope: 28, height: 8.4, rampAngle: 1.7, rampLength: 28, rampWidth: 14 },
+    ];
+  }
+  if (mapId === 'ashen_highlands') {
+    return [
+      { cx: -60, cz: 46, rTop: 19, rSlope: 34, height: 10.8, rampAngle: -0.35, rampLength: 34, rampWidth: 17 },
+      { cx: 62, cz: -48, rTop: 17, rSlope: 31, height: 9.6, rampAngle: 2.8, rampLength: 32, rampWidth: 16 },
+      { cx: 12, cz: 112, rTop: 15, rSlope: 28, height: 8.5, rampAngle: -1.5, rampLength: 28, rampWidth: 14 },
+    ];
+  }
+  // Frozen and legacy void maps: raised crypt terraces with wide ramps.
   return [
-    { cx: 0, cz: -46, rTop: 13, rSlope: 20, height: 3.2, rampAngle: Math.PI * 0.5, rampLength: 16, rampWidth: 9.5 },
-    { cx: -46, cz: 30, rTop: 10.5, rSlope: 17, height: 2.8, rampAngle: -0.45, rampLength: 14, rampWidth: 8.0 },
+    { cx: 0, cz: -52, rTop: 16, rSlope: 28, height: 7.8, rampAngle: Math.PI * 0.5, rampLength: 26, rampWidth: 14 },
+    { cx: -52, cz: 34, rTop: 14, rSlope: 25, height: 7.0, rampAngle: -0.45, rampLength: 24, rampWidth: 13 },
   ];
 }
 
 export function getMapHills(mapId: MapId): TerrainHillDef[] {
-  // Broad, overlapping landforms create readable ridgelines and valleys without
-  // narrow spikes that would snag the player, enemies, or boss pathing.
+  // Large overlapping landforms form recognizable ridges, shoulders and broad valleys.
   if (mapId === 'forgotten_forest') {
     return [
-      { cx: 44, cz: -38, radius: 34, height: 6.2 },
-      { cx: -46, cz: 42, radius: 36, height: 5.8 },
-      { cx: 6, cz: -58, radius: 30, height: 4.8 },
-      { cx: 92, cz: 54, radius: 32, height: 5.1 },
-      { cx: -104, cz: -72, radius: 34, height: 5.4 },
+      { cx: 44, cz: -38, radius: 48, height: 13.5 },
+      { cx: -54, cz: 48, radius: 52, height: 12.8 },
+      { cx: 8, cz: -78, radius: 42, height: 10.5 },
+      { cx: 104, cz: 66, radius: 46, height: 11.2 },
+      { cx: -112, cz: -82, radius: 44, height: 11.8 },
     ];
   }
   if (mapId === 'volcanic_wasteland') {
     return [
-      { cx: -42, cz: 42, radius: 36, height: 5.8 },
-      { cx: 56, cz: 18, radius: 32, height: 5.2 },
-      { cx: -102, cz: -62, radius: 34, height: 5.6 },
-      { cx: 112, cz: -78, radius: 38, height: 6.0 },
-      { cx: 8, cz: 116, radius: 30, height: 4.6 },
+      { cx: -48, cz: 48, radius: 52, height: 13.0 },
+      { cx: 62, cz: 22, radius: 48, height: 12.2 },
+      { cx: -112, cz: -68, radius: 48, height: 12.5 },
+      { cx: 122, cz: -88, radius: 52, height: 13.8 },
+      { cx: 12, cz: 132, radius: 42, height: 10.8 },
+    ];
+  }
+  if (mapId === 'crystal_caverns') {
+    return [
+      { cx: 48, cz: -52, radius: 54, height: 16.5 },
+      { cx: -62, cz: 48, radius: 56, height: 15.2 },
+      { cx: 4, cz: 118, radius: 48, height: 13.8 },
+      { cx: -126, cz: -76, radius: 46, height: 14.2 },
+      { cx: 126, cz: 92, radius: 48, height: 15.0 },
+    ];
+  }
+  if (mapId === 'ashen_highlands') {
+    return [
+      { cx: -54, cz: -48, radius: 58, height: 16.8 },
+      { cx: 66, cz: 42, radius: 54, height: 15.5 },
+      { cx: -128, cz: 82, radius: 48, height: 14.5 },
+      { cx: 126, cz: -94, radius: 52, height: 16.0 },
+      { cx: 8, cz: 136, radius: 44, height: 12.8 },
     ];
   }
   return [
-    { cx: 46, cz: -14, radius: 34, height: 5.2 },
-    { cx: 36, cz: 46, radius: 36, height: 5.0 },
-    { cx: -92, cz: -64, radius: 34, height: 5.4 },
-    { cx: 108, cz: 78, radius: 38, height: 5.8 },
-    { cx: -112, cz: 88, radius: 32, height: 4.8 },
+    { cx: 48, cz: -18, radius: 48, height: 12.5 },
+    { cx: 42, cz: 56, radius: 50, height: 12.0 },
+    { cx: -102, cz: -72, radius: 46, height: 12.8 },
+    { cx: 118, cz: 86, radius: 52, height: 13.2 },
+    { cx: -122, cz: 98, radius: 44, height: 11.5 },
   ];
 }
 
@@ -712,7 +744,7 @@ function evalPlateauHeight(x: number, z: number, p: TerrainPlateauDef): number {
  */
 export function getTerrainPathFactor(x: number, z: number, mapId: MapId): number {
   const r = Math.hypot(x, z);
-  const seed = mapId === 'volcanic_wasteland' ? 1.5 : mapId === 'frozen_abyss' ? 3.2 : 0.3;
+  const seed = mapId === 'volcanic_wasteland' ? 1.5 : mapId === 'frozen_abyss' ? 3.2 : mapId === 'crystal_caverns' ? 4.65 : mapId === 'ashen_highlands' ? 5.35 : mapId === 'corrupted_void' ? 2.25 : 0.3;
   // Soft central clearing path disk
   let p = (1 - smoothstep(6.0, 12.0, r)) * 0.72;
 
@@ -720,6 +752,10 @@ export function getTerrainPathFactor(x: number, z: number, mapId: MapId): number
   const angles =
     mapId === 'frozen_abyss'
       ? [Math.PI * 0.5, -Math.PI * 0.5, 0, Math.PI]
+      : mapId === 'crystal_caverns'
+      ? [0.72, 2.65, 4.85, 5.75]
+      : mapId === 'ashen_highlands'
+      ? [0.18, 2.1, 3.95, 5.45]
       : [0.32 + seed, 2.38 + seed, 4.45 + seed];
   for (let i = 0; i < angles.length; i++) {
     const a = angles[i];
@@ -789,6 +825,18 @@ function baseTerrainHeightAt(x: number, z: number, mapId: MapId): number {
       Math.sin((x - z) * 0.031) * 0.62 +
       Math.cos((x + z) * 0.014) * 0.7;
     h = roll * spawnFlat;
+  } else if (mapId === 'crystal_caverns') {
+    const ridge =
+      Math.sin(x * 0.018 + z * 0.012) * 1.55 +
+      Math.cos(x * 0.014 - z * 0.021) * 1.05 +
+      Math.sin((x + z) * 0.026) * 0.55;
+    h = ridge * spawnFlat;
+  } else if (mapId === 'ashen_highlands') {
+    const ridge =
+      Math.sin(x * 0.016 + z * 0.013 + 0.8) * 1.9 +
+      Math.cos(x * 0.022 - z * 0.017) * 1.1 +
+      Math.sin((x - z) * 0.027) * 0.6;
+    h = ridge * spawnFlat;
   } else {
     const roll =
       Math.sin(x * 0.022 + 1.1) * Math.cos(z * 0.018 + 0.5) * 1.05 +
@@ -806,6 +854,15 @@ function baseTerrainHeightAt(x: number, z: number, mapId: MapId): number {
       const t = 1 - smoothstep(0, hl.radius, d);
       h += hl.height * Math.pow(t, 1.35);
     }
+  }
+
+  // Carve wide natural valleys between major ridges; these are shallow enough to traverse.
+  if (mapId === 'crystal_caverns') {
+    const valley = Math.exp(-Math.pow((x + 28) / 24, 2) - Math.pow((z - 6) / 68, 2));
+    h -= 3.8 * valley * spawnFlat;
+  } else if (mapId === 'ashen_highlands') {
+    const caldera = Math.exp(-Math.pow((x - 34) / 30, 2) - Math.pow((z + 18) / 62, 2));
+    h -= 4.2 * caldera * spawnFlat;
   }
 
   // Add flat-topped plateaus with wide runnable ramps

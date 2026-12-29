@@ -2873,6 +2873,8 @@ export class StriderfallEngine {
     this.swingAnim = this.swingDur;
     if (this.playerRig?.body) {
       this.playerRig.body.userData.attackSeq = (this.playerRig.body.userData.attackSeq ?? 0) + 1;
+      const playAttackNow = this.playerRig.body.userData.playAttackNow as (() => void) | undefined;
+      playAttackNow?.();
     }
   }
 
