@@ -125,7 +125,7 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
   };
   const blast = (x: number, z: number, r: number, pull = false) => {
     g.spawnSlashRing(x, z, color, 0.3, r, 1.2, 0.35);
-    g.spawnBurst(x, 1, z, color, 10, 7);
+    g.spawnBurst(x, getTerrainHeightAt(x, z, g.currentMapId) + 0.55, z, color, 10, 7);
     for (const o of [...g.enemies]) {
       if (!o || o.hp <= 0) continue;
       if (Math.hypot(o.x - x, o.z - z) > r + o.radius) continue;
