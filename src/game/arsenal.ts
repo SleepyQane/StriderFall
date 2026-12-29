@@ -90,7 +90,7 @@ export function applyArsenal(weapons: any, evolutions: any, others: any[] = []):
   for (const ev of Object.values<any>(evolutions)) {
     const base = ARSENAL[ev.weaponId ?? ev.baseWeapon ?? ev.weapon];
     if (!base) continue;
-    Object.assign(ev, { name: 'Cursed ' + base[0], description: base[1] + ' Stronger, with an extra hit.' });
+    // Keep the authored evolution identity and description; only register its weapon pattern.
     ARSENAL[ev.id] = base;
   }
 }
@@ -291,14 +291,14 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
   const color = parseInt(def[7].slice(1), 16);
   const px: number = g.playerX;
   const pz: number = g.playerZ;
-  const hits = count + (w.evolved ? 1 : 0);
+  const hits = count + (w.evolved ? 1 : 0) + (w.evolved === 'phantom_barrage' ? 2 : 0);
   const dist = (o: any) => Math.hypot(o.x - px, o.z - pz);
   const near: any[] = g.enemies.filter((o: any) => o.hp > 0 && dist(o) < range).sort((a: any, b: any) => dist(a) - dist(b));
   if (!near.length) return true;
   g.triggerAttackAnim(0.25);
   const hit = (o: any, mult = 1, kb = 3, sx = px, sz = pz) => {
     if (!o || o.hp <= 0) return;
-    if (w.id === 'frost_nova' || w.id === 'ice_spear') o.freezeTimer = Math.max(o.freezeTimer, 0.8);
+    if (w.id === 'frost_nova' || w.id === 'ice_spear' || w.evolved === 'frozen_reaper') o.freezeTimer = Math.max(o.freezeTimer, w.evolved === 'frozen_reaper' ? 1.45 : 0.8);
     if (w.id === 'thunder_hammer' && !o.bossId && o.hp < o.maxHp * 0.2) mult = 20;
     g.damageEnemy(o, (dmg / (1 + 0.08 * Math.max(0, g.activeWeapons.length - 1))) * mult * (w.evolved ? 1.35 : 1), w.id, kb, sx, sz);
   };
@@ -308,7 +308,11 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
     for (const o of [...g.enemies]) {
       if (!o || o.hp <= 0) continue;
       if (Math.hypot(o.x - x, o.z - z) > r + o.radius) continue;
-      if (pull && !o.bossId) { o.x += (x - o.x) * 0.6; o.z += (z - o.z) * 0.6; }
+      if (pull && !o.bossId) {
+        const pullStrength = w.evolved === 'abyssal_singularity' ? 0.88 : 0.6;
+        o.x += (x - o.x) * pullStrength;
+        o.z += (z - o.z) * pullStrength;
+      }
       hit(o, 1, pull ? 0 : 4, x, z);
     }
   };
@@ -325,10 +329,12 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
     const targets = w.id === 'hex_burst' ? [...near].sort((a, b) => b.hp - a.hp) : near;
     for (const t of targets.slice(0, hits)) {
       throwAt(g, def[3], color, px, pz, t.x, t.z);
-      blast(t.x, t.z, 3.2 * area, w.id === 'gravity_well');
+      const radiusMult = w.evolved === 'inferno_storm' ? 1.28 : w.evolved === 'plague_vortex' ? 1.18 : w.evolved === 'abyssal_singularity' ? 1.35 : 1;
+      blast(t.x, t.z, 3.2 * area * radiusMult, w.id === 'gravity_well' || w.evolved === 'plague_vortex' || w.evolved === 'abyssal_singularity');
     }
   } else if (pattern === 'sky') {
-    for (let i = 0; i < hits + 1; i++) {
+    const skyStrikes = hits + 1 + (w.evolved === 'starfall_cataclysm' ? 3 : 0);
+    for (let i = 0; i < skyStrikes; i++) {
       const t = near[Math.floor(Math.random() * near.length)];
       if (!t) continue;
       const tx = t.x;
@@ -337,12 +343,13 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
         m.position.set(tx, ground(g, tx, tz) + 0.8 + 8 * (1 - Math.min(1, k * 1.6)), tz);
         m.rotation.set(0, k * 6, Math.PI);
       });
-      blast(tx, tz, (w.id === 'meteor_core' ? 3 : 1.4) * area);
+      blast(tx, tz, (w.id === 'meteor_core' ? 3 : 1.4) * area * (w.evolved === 'starfall_cataclysm' ? 1.45 : 1));
     }
   } else if (pattern === 'chain') {
     let x = px;
     let z = pz;
-    for (const t of near.slice(0, 2 + hits)) {
+    const chainTargets = 2 + hits + (w.evolved === 'thunderstorm' || w.evolved === 'phantom_barrage' ? 3 : 0);
+    for (const t of near.slice(0, chainTargets)) {
       throwAt(g, def[3], color, x, z, t.x, t.z);
       x = t.x;
       z = t.z;
@@ -353,10 +360,12 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
       throwAt(g, def[3], color, t.x, t.z, px, pz);
       hit(t, 1, 0);
     }
-    g.stats.hp = Math.min(g.stats.maxHp, g.stats.hp + 1 + Math.floor(w.level / 2));
+    const drained = Math.min(1 + hits, near.length);
+    const heal = 1 + Math.floor(w.level / 2) + (w.evolved === 'blood_harvest' ? drained * 2 : 0);
+    g.stats.hp = Math.min(g.stats.maxHp, g.stats.hp + heal);
   } else {
     // cone, beam and spokes are all directional sweeps
-    const arms = pattern === 'spokes' ? (w.id === 'reaping_cross' ? 4 : 2) : hits;
+    const arms = pattern === 'spokes' ? (w.id === 'reaping_cross' ? (w.evolved === 'grave_tempest' ? 8 : 4) : 2) : hits;
     const gap = pattern === 'spokes' ? (Math.PI * 2) / arms : 0.5;
     const done = new Set<any>();
     for (let i = 0; i < arms; i++) {
@@ -386,10 +395,11 @@ export function fireArsenal(g: any, w: any, dmg: number, count: number, area: nu
         if (!o || o.hp <= 0 || done.has(o)) continue;
         const off = Math.atan2(o.z - pz, o.x - px) - a;
         const angle = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
-        const inside = pattern === 'cone' ? angle < 0.95 : angle < 1.57 && Math.sin(angle) * dist(o) < 1.2 * area + o.radius;
+        const beamWidth = w.evolved === 'bone_cathedral' || w.evolved === 'prism_beam' ? 2.05 : 1.2;
+        const inside = pattern === 'cone' ? angle < 0.95 : angle < 1.57 && Math.sin(angle) * dist(o) < beamWidth * area + o.radius;
         if (!inside) continue;
         done.add(o);
-        hit(o, 1, w.id === 'wind_blades' ? 9 : 3);
+        hit(o, 1, w.id === 'wind_blades' ? (w.evolved === 'tempest_gale' ? 13 : 9) : 3);
         if (w.id === 'void_scythe') g.stats.hp = Math.min(g.stats.maxHp, g.stats.hp + 0.5);
       }
     }

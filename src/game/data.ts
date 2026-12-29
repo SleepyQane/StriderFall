@@ -453,6 +453,48 @@ export const EVOLUTIONS: Record<EvolutionId, EvolutionDef> = {
       return Boolean(w && !w.evolved && w.level >= 4 && stats.areaMult >= 1.25);
     },
   },
+  grave_tempest: {
+    id: 'grave_tempest', name: 'Grave Tempest', baseWeapon: 'reaping_cross',
+    requirementLabel: 'Grave Cross Lv.4 + 25% Crit Chance',
+    description: 'A storm of eight spectral blades tears through every direction around you.',
+    color: '#e2e8f0', accentHex: 0xe2e8f0,
+    check: (weapons, stats) => { const w = weapons.find((x) => x.id === 'reaping_cross'); return Boolean(w && !w.evolved && w.level >= 4 && stats.critChance >= 0.25); },
+  },
+  bone_cathedral: {
+    id: 'bone_cathedral', name: 'Bone Cathedral', baseWeapon: 'bone_lash',
+    requirementLabel: 'Spine Whip Lv.4 + 125% Area',
+    description: 'A colossal vertebral lash tears a wider path through packed enemies.',
+    color: '#e7e0cf', accentHex: 0xe7e0cf,
+    check: (weapons, stats) => { const w = weapons.find((x) => x.id === 'bone_lash'); return Boolean(w && !w.evolved && w.level >= 4 && stats.areaMult >= 1.25); },
+  },
+  blood_harvest: {
+    id: 'blood_harvest', name: 'Blood Harvest', baseWeapon: 'blood_leech',
+    requirementLabel: 'Blood Chalice Lv.4 + 3% Life Steal',
+    description: 'A crimson harvest drains entire clusters and restores a portion of your vitality.',
+    color: '#fb7185', accentHex: 0xfb7185,
+    check: (weapons, stats) => { const w = weapons.find((x) => x.id === 'blood_leech'); return Boolean(w && !w.evolved && w.level >= 4 && stats.lifeSteal >= 0.03); },
+  },
+  starfall_cataclysm: {
+    id: 'starfall_cataclysm', name: 'Starfall Cataclysm', baseWeapon: 'meteor_core',
+    requirementLabel: 'Falling Star Lv.4 + 130% Area',
+    description: 'A cascade of colossal meteors detonates across enemy formations.',
+    color: '#fb923c', accentHex: 0xfb923c,
+    check: (weapons, stats) => { const w = weapons.find((x) => x.id === 'meteor_core'); return Boolean(w && !w.evolved && w.level >= 4 && stats.areaMult >= 1.3); },
+  },
+  abyssal_singularity: {
+    id: 'abyssal_singularity', name: 'Abyssal Singularity', baseWeapon: 'gravity_well',
+    requirementLabel: 'Abyss Eye Lv.4 + Electric Cage',
+    description: 'A collapsing void pulls nearby enemies into a crushing implosion.',
+    color: '#c084fc', accentHex: 0xc084fc,
+    check: (weapons) => { const w = weapons.find((x) => x.id === 'gravity_well'); const t = weapons.find((x) => x.id === 'tesla_coil'); return Boolean(w && !w.evolved && w.level >= 4 && t); },
+  },
+  phantom_barrage: {
+    id: 'phantom_barrage', name: 'Phantom Barrage', baseWeapon: 'shadow_daggers',
+    requirementLabel: 'Ritual Daggers Lv.4 + 35% Crit Chance',
+    description: 'A relentless chain of spectral daggers ricochets through the horde.',
+    color: '#a78bfa', accentHex: 0xa78bfa,
+    check: (weapons, stats) => { const w = weapons.find((x) => x.id === 'shadow_daggers'); return Boolean(w && !w.evolved && w.level >= 4 && stats.critChance >= 0.35); },
+  },
 };
 
 export const EVOLUTION_LIST: EvolutionDef[] = Object.values(EVOLUTIONS);
@@ -1175,6 +1217,8 @@ export const PERM_UPGRADES: PermUpgradeDef[] = [
     costStep: 30,
     perLevelLabel: '+18% Radius',
   },
+  { id: 'critChance', name: 'Precision', description: 'Permanently improve your chance to land critical strikes.', maxLevel: 6, baseCost: 8, costStep: 6, perLevelLabel: '+2.5% Crit' },
+  { id: 'attackSpeed', name: 'Quickening', description: 'Permanently shorten the cooldown of every weapon.', maxLevel: 6, baseCost: 10, costStep: 7, perLevelLabel: '+3.5% Haste' },
 ];
 
 export const ACHIEVEMENTS: AchievementDef[] = [
@@ -1274,6 +1318,13 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     target: 1,
     statKey: 'wonClassic',
   },
+  { id: 'slayer_5000', name: 'Graveyard Reclaimer', description: 'Defeat 5,000 enemies across all runs.', rewardShards: 24, target: 5000, statKey: 'totalKills' },
+  { id: 'survive_15', name: 'Unbroken', description: 'Survive for 15 minutes in a single run.', rewardShards: 22, target: 900, statKey: 'bestTime' },
+  { id: 'level_35', name: 'Beyond Mortal', description: 'Reach level 35 in a single run.', rewardShards: 22, target: 35, statKey: 'bestLevel' },
+  { id: 'boss_hunter_15', name: 'Extinction Event', description: 'Defeat 15 bosses across all runs.', rewardShards: 30, target: 15, statKey: 'bossesDefeated' },
+  { id: 'evolution_10', name: 'Master of Evolution', description: 'Evolve 10 weapons across all runs.', rewardShards: 28, target: 10, statKey: 'evolutionsCount' },
+  { id: 'veteran_25', name: 'Seasoned Survivor', description: 'Complete 25 runs.', rewardShards: 18, target: 25, statKey: 'totalRuns' },
+  { id: 'relic_25', name: 'Relic Hunter', description: 'Open 25 treasure chests.', rewardShards: 18, target: 25, statKey: 'chestsOpened' },
 ];
 
 export const MODE_INFO: Record<
@@ -1460,8 +1511,9 @@ export function getPermUpgradeCost(def: PermUpgradeDef, currentLevel: number): n
   return def.baseCost + currentLevel * def.costStep;
 }
 
-function rollRarity(luck: number): Rarity {
-  const r = Math.random() * 100 - Math.min(28, (luck - 1) * 28);
+function rollRarity(luck: number, level = 1): Rarity {
+  const levelBias = Math.min(10, Math.max(0, level - 5) * 0.35);
+  const r = Math.random() * 100 - Math.min(28, (luck - 1) * 28) - levelBias;
   if (r < 3.5) return 'legendary';
   if (r < 12) return 'epic';
   if (r < 28) return 'rare';
@@ -1713,8 +1765,23 @@ function getStatEvolutionHint(statKey: string, weapons: ActiveWeaponState[]): st
   if (statKey === 'crit' && ownedIds.has('wind_blades')) {
     return '★ Builds toward Tempest Gale (Wind Blades)';
   }
+  if (statKey === 'crit' && ownedIds.has('reaping_cross')) {
+    return '★ Builds toward Grave Tempest (Grave Cross)';
+  }
+  if (statKey === 'crit' && ownedIds.has('shadow_daggers')) {
+    return '★ Builds toward Phantom Barrage (Ritual Daggers)';
+  }
   if (statKey === 'area' && ownedIds.has('arcane_laser')) {
-    return '★ Builds toward Prism Beam (Arcane Laser)';
+    return '★ Builds toward Prism Beam (Soul Lantern)';
+  }
+  if (statKey === 'area' && ownedIds.has('bone_lash')) {
+    return '★ Builds toward Bone Cathedral (Spine Whip)';
+  }
+  if (statKey === 'area' && ownedIds.has('meteor_core')) {
+    return '★ Builds toward Starfall Cataclysm (Falling Star)';
+  }
+  if (statKey === 'lifesteal' && ownedIds.has('blood_leech')) {
+    return '★ Builds toward Blood Harvest (Blood Chalice)';
   }
   return undefined;
 }
@@ -1764,7 +1831,7 @@ export function generateUpgradeChoices(
   const upgradeable = weapons.filter((w) => !w.evolved && w.level < 6 && !isBanished(`weapon:${w.id}`));
   for (const w of upgradeable) {
     const def = WEAPONS[w.id];
-    const rarity = rollRarity(stats.luck);
+    const rarity = rollRarity(stats.luck, level);
     const mult = RARITY_CONFIG[rarity].mult;
     const bonusDmg = Math.round(10 * mult);
     const bonusSpd = Math.round(5 * mult);
@@ -1816,7 +1883,7 @@ export function generateUpgradeChoices(
         title: def.name,
         description: def.description,
         category: 'weapon',
-        rarity: level <= 3 ? 'uncommon' : rollRarity(stats.luck),
+        rarity: level <= 3 ? 'uncommon' : rollRarity(stats.luck, level),
         weaponId: def.id,
         isNewWeapon: true,
         levelAfter: 1,
@@ -1995,7 +2062,7 @@ export function generateUpgradeChoices(
     .filter((t) => !isBanished(`stat:${t.key}`))
     .sort(() => Math.random() - 0.5);
   for (const t of shuffledStats.slice(0, 6)) {
-    const rarity = t.key === 'proj' ? 'epic' : t.key === 'glass' ? 'rare' : rollRarity(stats.luck);
+    const rarity = t.key === 'proj' ? 'epic' : t.key === 'glass' ? 'rare' : rollRarity(stats.luck, level);
     const mult = RARITY_CONFIG[rarity].mult;
     candidates.push({
       id: `stat_${t.key}_${choiceUid++}`,

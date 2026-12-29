@@ -116,7 +116,9 @@ export function LevelUpModal({
                   style={{
                     backgroundColor: '#241619',
                     borderColor: isPicked ? '#ffffff' : borderColor,
-                    boxShadow: `inset 0 2px 0 rgba(255,255,255,0.16), 0 5px 0 #120a0c`,
+                    boxShadow: isPicked
+                      ? `0 0 34px ${rarity.color}66, inset 0 2px 0 rgba(255,255,255,0.22), 0 5px 0 #120a0c`
+                      : `inset 0 2px 0 rgba(255,255,255,0.16), 0 5px 0 #120a0c, 0 0 ${isLegendary ? 28 : c.rarity === 'epic' ? 18 : c.rarity === 'rare' ? 12 : 5}px ${rarity.color}${isLegendary ? '55' : '28'}`,
                     animationDelay: isPicked ? '0ms' : `${idx * 45}ms`,
                   }}
                   className={`group relative flex h-full flex-col justify-between overflow-hidden border-[3px] p-4 text-left transition-all duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a441] ${
