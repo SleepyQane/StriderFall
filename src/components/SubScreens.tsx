@@ -33,6 +33,7 @@ import {
   WEAPONS,
 } from '../game/data';
 import { renderBossPortrait, renderEnemyPortrait } from '../game/enemyArtRenderer';
+import { isCrazyGamesAvailable } from '../game/crazygames';
 import {
   ENEMY_ROLE_COLORS,
   ENEMY_ROLE_ORDER,
