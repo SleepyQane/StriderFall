@@ -635,7 +635,7 @@ export class StriderfallEngine {
     this.projGeoDagger.rotateX(Math.PI * 0.5);
     this.projGeoBoomerang.rotateX(Math.PI * 0.5);
 
-    preloadHeroModels();
+    preloadHeroModels(this.currentCharId);
     this.buildWorld(this.currentMapId);
     this.rebuildPlayer(this.currentCharId);
     this.resetStatsForRun();
