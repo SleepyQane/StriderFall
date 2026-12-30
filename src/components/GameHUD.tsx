@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Map as MapIcon, Maximize2, Pause, Volume2, VolumeX } from 'lucide-react';
+import { Map as MapIcon, Pause, Volume2, VolumeX } from 'lucide-react';
 import { getArenaRadiusAtAngle, HudSnapshot, MinimapData, PLAY_RADIUS } from '../game/types';
 import { formatTime } from './GameIcons';
 import { WeaponArtwork } from './UpgradeArtwork';
@@ -8,7 +8,6 @@ interface GameHUDProps {
   hud: HudSnapshot;
   onPause: () => void;
   onToggleMute: () => void;
-  onFullscreen: () => void;
   onSkipTutorial: () => void;
 }
 
@@ -192,7 +191,7 @@ function MinimapCanvas({ data }: { data: MinimapData }) {
   );
 }
 
-export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutorial }: GameHUDProps) {
+export function GameHUD({ hud, onPause, onToggleMute, onSkipTutorial }: GameHUDProps) {
   const [showMinimap, setShowMinimap] = useState(true);
   const [showMobileMap, setShowMobileMap] = useState(false);
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
@@ -582,13 +581,6 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
             className="px-btn flex h-9 w-9 items-center justify-center"
           >
             {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-          </button>
-          <button
-            onClick={onFullscreen}
-            aria-label="Toggle fullscreen"
-            className="px-btn hidden h-9 w-9 items-center justify-center sm:flex"
-          >
-            <Maximize2 className="h-4 w-4" />
           </button>
           <button
             onClick={onPause}
