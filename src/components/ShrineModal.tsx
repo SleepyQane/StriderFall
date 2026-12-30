@@ -86,7 +86,7 @@ export function ShrineModal({ choices, onSelect }: ShrineModalProps) {
   }, [choices, handlePick]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
+    <div className="mobile-choice-overlay fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
       <div className="flex w-full max-w-4xl flex-col items-center gap-5">
         <div className="text-center">
           <div className="font-display px-text-stroke-sm text-xs font-bold uppercase tracking-widest text-[#d4625a]">
@@ -97,7 +97,7 @@ export function ShrineModal({ choices, onSelect }: ShrineModalProps) {
           </h2>
         </div>
 
-        <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="mobile-choice-grid grid w-full grid-cols-1 gap-4 md:grid-cols-3">
           {choices.map((c, idx) => {
             const rarity = RARITY_CONFIG[c.rarity];
             const isPicked = pickedId === c.id;
