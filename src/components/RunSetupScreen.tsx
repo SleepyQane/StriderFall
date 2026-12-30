@@ -96,7 +96,7 @@ export function RunSetupScreen({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-30 flex flex-col">
+    <div className="mobile-setup-root pointer-events-none fixed inset-0 z-30 flex flex-col">
       {/* Slim Top Bar */}
       <div className="pointer-events-auto flex items-center justify-between gap-3 border-b-[3px] border-[#120a0c] bg-[#241619]/95 px-4 py-2.5 shadow-[0_3px_0_rgba(0,0,0,0.45)] sm:px-6">
         <div className="flex items-center gap-2.5">
@@ -128,9 +128,9 @@ export function RunSetupScreen({
       </div>
 
       {/* Unified Single Screen: Left (Heroes -> Biomes -> Difficulty -> Start Run) | Center (Live 3D Hero) | Right (Dossier) */}
-      <div className="flex min-h-0 flex-1 flex-col items-stretch justify-between gap-3 p-3 sm:p-4 md:flex-row md:items-center md:gap-4 md:p-5">
+      <div className="mobile-setup-layout flex min-h-0 flex-1 flex-col items-stretch justify-between gap-3 p-3 sm:p-4 md:flex-row md:items-center md:gap-4 md:p-5">
         {/* LEFT: Hero list, then Biome list, then Difficulty, then Start Run */}
-        <div className="px-panel pointer-events-auto flex max-h-[54vh] w-full flex-col overflow-hidden md:max-h-[84vh] md:w-[340px] lg:w-[372px]">
+        <div className="mobile-setup-card px-panel pointer-events-auto flex max-h-[54vh] w-full flex-col overflow-hidden md:max-h-[84vh] md:w-[340px] lg:w-[372px]">
           <div className="panel-scroll flex flex-1 flex-col gap-3 overflow-y-auto p-3">
             {/* 1. HEROES */}
             <section>
@@ -327,7 +327,7 @@ export function RunSetupScreen({
           </div>
 
           {/* 4. START RUN (or Unlock Hero if locked) */}
-          <div className="border-t-[3px] border-[#120a0c] bg-[#1b1114] p-3">
+          <div className="mobile-setup-footer border-t-[3px] border-[#120a0c] bg-[#1b1114] p-3">
             {!charUnlocked ? (
               <button
                 onClick={unlockSelectedChar}
