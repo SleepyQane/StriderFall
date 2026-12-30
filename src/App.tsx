@@ -1,3 +1,4 @@
+import { RotateNotice, Stage, isTouch, useViewport } from './components/Stage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Gem, Lock, Play, Volume2, VolumeX } from 'lucide-react';
 import { GameHUD } from './components/GameHUD';
@@ -234,6 +235,12 @@ export default function App() {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   };
 
+  const viewport = useViewport();
+  const portrait = isTouch() && viewport.h > viewport.w;
+  useEffect(() => {
+    if (portrait && hud?.phase === 'playing') engineRef.current?.pauseGame();
+  }, [portrait, hud?.phase]);
+
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#070609]">
       {/* Isolated WebGL Canvas Container */}
@@ -241,6 +248,7 @@ export default function App() {
 
       {/* Subtle Chiaroscuro Vignette framing the live 3D arena (compositor-only, zero blur) */}
       <div className="cinema-vignette pointer-events-none fixed inset-0 z-10" />
+      <Stage>
 
       {/* Main Menu Overlay (open bright retro 3D world visible behind!) */}
       {hud?.phase === 'menu' && !menuPanel && !showSetup && (
@@ -426,7 +434,7 @@ export default function App() {
                   </div>
                 </div>
               )}
-              <div className="px-text-stroke-sm hidden text-right text-[11px] font-bold tracking-wide text-[#f4f2ec]/90 lg:block">
+              <div className="key-hints px-text-stroke-sm hidden text-right text-[11px] font-bold tracking-wide text-[#f4f2ec]/90 lg:block">
                 W/S Move · A/D Turn · Space Jump · Esc Pause
               </div>
             </div>
@@ -502,6 +510,7 @@ export default function App() {
       )}
 
       {/* Touch Controls */}
+      </Stage>
       {showMobileControls && hud && (
         <MobileControls
           onMove={(dx, dz) => engineRef.current?.setTouchMove(dx, dz)}
@@ -511,6 +520,7 @@ export default function App() {
       )}
 
       {/* Level-Up Upgrade Selection */}
+      <Stage>
       {hud?.phase === 'levelup' && (
         <LevelUpModal
           level={hud.level}
@@ -560,6 +570,8 @@ export default function App() {
           onRewardedDouble={() => void handleRewardedDouble()}
         />
       )}
+      </Stage>
+      {portrait && <RotateNotice />}
     </div>
   );
 }
