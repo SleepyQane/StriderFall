@@ -320,7 +320,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
       </div>
 
       {/* Top Left: Compact Stat Strip + Chunky Red HP Bar + Weapon Squares + Checklist */}
-      <div className="fixed top-4 left-3 flex max-w-[290px] flex-col gap-1.5 sm:left-4">
+      <div className="mobile-hud-left fixed top-4 left-3 flex max-w-[290px] flex-col gap-1.5 sm:left-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm font-bold text-white">
           <span className="font-mono-num px-text-stroke-sm">{formatTime(hud.timer)}</span>
           <span className="font-mono-num px-text-stroke-sm text-[#d9a441]">{hud.coinsEarned}g</span>
@@ -403,7 +403,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
         </div>
 
         {/* Compact Stage Objective Checklist (matching Megabonk HUD) */}
-        <div className="px-panel-soft mt-0.5 flex w-fit flex-col gap-1 px-2.5 py-1.5 text-[11px] font-bold">
+        <div className="mobile-objective px-panel-soft mt-0.5 flex w-fit flex-col gap-1 px-2.5 py-1.5 text-[11px] font-bold">
           <div className={`flex items-center gap-1.5 ${hud.finalSwarm ? 'text-[#86efac]' : 'text-white'}`}>
             <span className="inline-flex h-3.5 w-3.5 items-center justify-center border-2 border-white/80 bg-[#120a0c] text-[10px]">
               {hud.finalSwarm ? '✓' : ''}
@@ -482,7 +482,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
       </div>
 
       {/* Top Center: Stage Timer & Wide Red Boss HP Bar */}
-      <div className="fixed top-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
+      <div className="mobile-hud-center fixed top-4 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
         <div className="flex items-center gap-2 text-base font-bold text-white">
           <span className="font-display px-text-stroke-sm text-xs text-[#7dd3fc]">S{hud.stage}</span>
           <span className="font-mono-num px-text-stroke text-lg">{formatTime(hud.timer)}</span>
@@ -561,7 +561,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
       </div>
 
       {/* Top Right: Bold LVL Readout + Buttons + Circular N/E/S/W Minimap */}
-      <div className="pointer-events-auto fixed top-4 right-3 flex flex-col items-end gap-2 sm:right-4">
+      <div className="mobile-hud-right pointer-events-auto fixed top-4 right-3 flex flex-col items-end gap-2 sm:right-4">
         <div className="flex items-center gap-2">
           <div className="font-display px-text-stroke mr-1 text-lg font-bold text-white">
             LVL {hud.level}
@@ -599,7 +599,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
 
         {showMinimap && hud.minimap && (
           <div className="mt-1 flex flex-col items-center gap-1.5 pr-1">
-            <MinimapCanvas data={hud.minimap} />
+            <div className="mobile-minimap"><MinimapCanvas data={hud.minimap} /></div>
             <div className="flex items-center gap-3 text-[10px] font-bold text-white">
               <span className="px-text-stroke-sm flex items-center gap-1">
                 <span className="inline-block h-2 w-2 border border-[#120a0c] bg-[#f87171]" />
