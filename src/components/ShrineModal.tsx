@@ -132,7 +132,7 @@ export function ShrineModal({ choices, onSelect }: ShrineModalProps) {
                 </div>
 
                 <div
-                  className="flex h-16 w-16 items-center justify-center border-[3px] bg-[#14181d]"
+                  className="shrine-choice-icon flex h-16 w-16 items-center justify-center border-[3px] bg-[#14181d]"
                   style={{ borderColor: c.color, color: c.color }}
                 >
                   <ShrineStatIcon kind={c.applyKind} className="h-8 w-8" />
