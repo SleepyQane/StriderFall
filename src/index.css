@@ -373,7 +373,7 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
 
 /* Mobile-first play layout: respect notches, browser bars and thumb reach. */
 .mobile-controls {
-  padding: 0 max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  padding: 0 max(18px, var(--safe-area-inset-right, env(safe-area-inset-right, 0px))) max(18px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) max(18px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -392,7 +392,7 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
   :where(.ui-stage) > * { pointer-events: auto; }
 }
 .ui-stage [class*="vh]"] { max-height: calc(var(--stage-h) * 0.88) !important; }
-.mobile-controls { padding: 0 max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); user-select: none; -webkit-user-select: none; }
+.mobile-controls { padding: 0 max(18px, var(--safe-area-inset-right, env(safe-area-inset-right, 0px))) max(12px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) max(18px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px))); user-select: none; -webkit-user-select: none; }
 .mobile-joystick, .mobile-jump { touch-action: none; -webkit-tap-highlight-color: transparent; opacity: 0.8; }
 @media (max-height: 500px) {
   .mobile-joystick { width: 112px; height: 112px; }
