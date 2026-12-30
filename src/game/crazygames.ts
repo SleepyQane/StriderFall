@@ -19,10 +19,18 @@ interface CrazyGamesAdApi {
   ) => void;
 }
 
+export interface CrazyGamesDataApi {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
+  clear: () => void;
+}
+
 interface CrazyGamesSdkGlobal {
   init?: () => Promise<void>;
   game?: CrazyGamesGameApi;
   ad?: CrazyGamesAdApi;
+  data?: CrazyGamesDataApi;
   user?: {
     systemInfo?: {
       device?: {
@@ -47,6 +55,21 @@ let deviceType: CrazyGamesDeviceType | null = null;
 
 export function getCrazyGamesDeviceType(): CrazyGamesDeviceType | null {
   return deviceType;
+}
+
+export function getCrazyGamesDataStore(): CrazyGamesDataApi | null {
+  if (!sdkReady) return null;
+  const data = window.CrazyGames?.SDK?.data;
+  if (
+    !data ||
+    typeof data.getItem !== 'function' ||
+    typeof data.setItem !== 'function' ||
+    typeof data.removeItem !== 'function' ||
+    typeof data.clear !== 'function'
+  ) {
+    return null;
+  }
+  return data;
 }
 
 function callGameplayStart(): void {
