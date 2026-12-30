@@ -372,7 +372,7 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
   .mobile-hud-left .h-11.w-11 { width: 34px; height: 34px; }
   .mobile-hud-left .w-\[210px\] { width: min(42vw, 180px); }
   .mobile-hud-center {
-    top: max(8px, env(safe-area-inset-top));
+    top: max(64px, calc(env(safe-area-inset-top) + 54px));
     width: min(38vw, 230px);
     gap: 4px;
   }
@@ -419,4 +419,47 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
   .mobile-control-label { display: none; }
   .mobile-hud-left { transform: scale(.78); }
   .mobile-hud-right .mobile-minimap { transform: scale(.58); margin-bottom: -55px; }
+}
+
+@media (max-width: 700px) {
+  .mobile-choice-overlay {
+    align-items: flex-start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  }
+  .mobile-choice-overlay > .mobile-choice-grid,
+  .mobile-choice-overlay > div {
+    gap: 10px;
+  }
+  .mobile-choice-overlay h2 { font-size: clamp(19px, 6vw, 28px); }
+  .mobile-choice-overlay .mobile-choice-grid > div,
+  .mobile-choice-overlay .mobile-choice-grid > button {
+    min-height: 0;
+  }
+  .mobile-choice-overlay .mobile-choice-grid > div > button {
+    padding: 10px;
+    gap: 8px;
+  }
+  .mobile-choice-overlay .mobile-choice-grid > button {
+    padding: 12px;
+    gap: 9px;
+  }
+  .mobile-choice-overlay .mobile-choice-grid .h-16.w-16 {
+    width: 42px;
+    height: 42px;
+  }
+  .mobile-choice-overlay .mobile-choice-grid .h-8.w-8 {
+    width: 22px;
+    height: 22px;
+  }
+  .mobile-choice-overlay .mobile-choice-grid .text-base { font-size: 13px; }
+  .mobile-choice-overlay .mobile-choice-grid .text-sm { font-size: 11px; }
+  .mobile-choice-overlay .mobile-choice-grid .text-xs { font-size: 10px; line-height: 1.3; }
+}
+@media (max-width: 390px) {
+  .mobile-choice-overlay { padding-left: 8px; padding-right: 8px; }
+  .mobile-choice-overlay .mobile-choice-grid { gap: 7px; }
+  .mobile-choice-overlay .mobile-choice-grid > div > button,
+  .mobile-choice-overlay .mobile-choice-grid > button { padding: 8px; }
 }
