@@ -550,6 +550,7 @@ export default function App() {
           onRestart={handlePlay}
           onMenu={() => engineRef.current?.returnToMenu()}
           onSettings={() => setPauseSettingsOpen(true)}
+          onEndRun={() => engineRef.current?.endRun()}
         />
       )}
       {hud?.phase === 'paused' && pauseSettingsOpen && (

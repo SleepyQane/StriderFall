@@ -963,6 +963,14 @@ export class StriderfallEngine {
     this.emitHud();
   }
 
+  public endRun(): void {
+    if (this.phase !== 'paused') return;
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
+    this.keys.clear();
+    this.finishRun(false);
+  }
+
   public returnToMenu(): void {
     this.touchMoveX = 0;
     this.touchMoveZ = 0;
