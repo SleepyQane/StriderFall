@@ -51,6 +51,7 @@ export default function App() {
   useEffect(() => {
     const updateDeviceType = () => setSdkDeviceType(getCrazyGamesDeviceType());
     window.addEventListener('crazygames-sdk-ready', updateDeviceType);
+    updateDeviceType();
     return () => window.removeEventListener('crazygames-sdk-ready', updateDeviceType);
   }, []);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
