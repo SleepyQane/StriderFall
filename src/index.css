@@ -583,9 +583,10 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
   .mobile-menu-nav button svg { width:13px;height:13px; }
 
   .mobile-setup-root { overflow:hidden; }
-  .mobile-setup-layout { display:block; overflow-y:auto; overscroll-behavior:contain; padding:8px 9px max(10px,env(safe-area-inset-bottom)); touch-action:pan-y; }
-  .mobile-setup-card { width:100%; max-height:none !important; min-height:0; }
-  .mobile-setup-card > .panel-scroll { max-height:none; overflow:visible; padding:11px; }
+  .mobile-setup-layout { display:flex; flex-direction:column; justify-content:flex-start; overflow:hidden; padding:8px 9px max(10px,env(safe-area-inset-bottom)); touch-action:pan-y; }
+  .mobile-setup-card { display:flex; flex:1; width:100%; min-height:0; max-height:calc(100dvh - 70px) !important; }
+  .mobile-setup-card > .panel-scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:11px; }
+  .mobile-setup-footer { flex:0 0 auto; position:relative; }
   .mobile-setup-card .grid-cols-4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .mobile-setup-card button { min-height:42px; }
   .mobile-setup-footer { position:sticky; bottom:0; padding:9px; }
@@ -625,8 +626,8 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
   .mobile-event-banner { top:45%; }
   .mobile-tutorial-card { top:112px; }
   .mobile-setup-layout { display:flex; flex-direction:row; align-items:stretch; gap:9px; }
-  .mobile-setup-card { width:min(64vw,520px); max-height:calc(100dvh - 76px) !important; }
-  .mobile-setup-card > .panel-scroll { overflow-y:auto; }
+  .mobile-setup-card { flex:0 0 min(64vw,520px); width:min(64vw,520px); max-height:calc(100dvh - 76px) !important; }
+  .mobile-setup-card > .panel-scroll { min-height:0; overflow-y:auto; }
 }
 @media (max-width:390px) {
   .mobile-hud-readouts { gap:5px; font-size:8px; }
@@ -636,4 +637,11 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
   .mobile-joystick { width:126px;height:126px; }
   .mobile-jump { width:84px;height:84px; }
   .mobile-menu-nav button { font-size:8px; }
+}
+
+@media (max-width:760px) {
+  .mobile-setup-card .mobile-setup-footer { position:sticky; bottom:0; z-index:2; }
+  .mobile-modal-root > .px-panel { overflow-y:auto; overscroll-behavior:contain; }
+  .mobile-choice-overlay { overscroll-behavior:contain; touch-action:pan-y; }
+  .mobile-choice-overlay button, .mobile-modal-root button, .mobile-setup-root button { touch-action:manipulation; }
 }
