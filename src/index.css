@@ -502,7 +502,7 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
     gap: 10px !important;
     padding: 12px !important;
   }
-  .mobile-choice-overlay .group > div:nth-child(2) {
+  .mobile-choice-overlay .shrine-choice-icon {
     width: 48px !important;
     height: 48px !important;
   }
