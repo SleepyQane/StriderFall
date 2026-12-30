@@ -5,18 +5,26 @@
 @custom-variant sm {
   @media (width >= 40rem) { @slot; }
   @media (pointer: coarse) { @slot; }
+  @media (max-width: 1099px) { @slot; }
+  @media (max-height: 599px) { @slot; }
 }
 @custom-variant md {
   @media (width >= 48rem) { @slot; }
   @media (pointer: coarse) { @slot; }
+  @media (max-width: 1099px) { @slot; }
+  @media (max-height: 599px) { @slot; }
 }
 @custom-variant lg {
   @media (width >= 64rem) { @slot; }
   @media (pointer: coarse) { @slot; }
+  @media (max-width: 1099px) { @slot; }
+  @media (max-height: 599px) { @slot; }
 }
 @custom-variant xl {
   @media (width >= 80rem) { @slot; }
   @media (pointer: coarse) { @slot; }
+  @media (max-width: 1099px) { @slot; }
+  @media (max-height: 599px) { @slot; }
 }
 
 @theme {

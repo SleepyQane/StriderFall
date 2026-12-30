@@ -22,7 +22,7 @@ export function useViewport() {
 
 export function Stage({ children }: { children: React.ReactNode }) {
   const { w, h } = useViewport();
-  if (!isTouch()) return <>{children}</>;
+  if (!window.matchMedia('(pointer: coarse), (max-width: 1099px), (max-height: 599px)').matches) return <>{children}</>;
   const scale = Math.min(1, w / BASE_W, h / BASE_H);
   // A transformed box also contains its `fixed` children, so every screen scales together
   const style = {
