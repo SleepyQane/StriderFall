@@ -1,5 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&display=swap');
 @import "tailwindcss";
+
+/* Prevent accidental text selection and long-press selection overlays in embedded mobile play. */
+html, body, #root { -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
+
 /* drop the built-in breakpoints so the definitions below replace them */
 @theme { --breakpoint-sm: initial; --breakpoint-md: initial; --breakpoint-lg: initial; --breakpoint-xl: initial; }
 @custom-variant sm {
