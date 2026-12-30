@@ -751,8 +751,8 @@ export class StriderfallEngine {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     const pxScale = this.getPixelScale();
-    const rw = Math.max(320, Math.floor(w * pxScale));
-    const rh = Math.max(180, Math.floor(h * pxScale));
+    const rw = Math.max(1, Math.floor(w * pxScale));
+    const rh = Math.max(1, Math.floor(h * pxScale));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(rw, rh, false);
