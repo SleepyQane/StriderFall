@@ -33,6 +33,15 @@ declare global {
 
 let sdkReady = false;
 let initialized = false;
+let gameplayActive = false;
+
+function callGameplayStart(): void {
+  try {
+    window.CrazyGames?.SDK?.game?.gameplayStart?.();
+  } catch {
+    // SDK calls must never interrupt gameplay.
+  }
+}
 
 export async function initCrazyGames(): Promise<boolean> {
   if (initialized) return sdkReady;
@@ -45,6 +54,8 @@ export async function initCrazyGames(): Promise<boolean> {
   try {
     await sdk.init();
     sdkReady = true;
+    // Preserve the first playable event if a player starts before SDK init resolves.
+    if (gameplayActive) callGameplayStart();
     return true;
   } catch {
     sdkReady = false;
@@ -73,16 +84,14 @@ export function cgLoadingStop(): void {
 }
 
 export function cgGameplayStart(): void {
-  try {
-    window.CrazyGames?.SDK?.game?.gameplayStart?.();
-  } catch {
-    // noop
-  }
+  gameplayActive = true;
+  if (sdkReady) callGameplayStart();
 }
 
 export function cgGameplayStop(): void {
+  gameplayActive = false;
   try {
-    window.CrazyGames?.SDK?.game?.gameplayStop?.();
+    if (sdkReady) window.CrazyGames?.SDK?.game?.gameplayStop?.();
   } catch {
     // noop
   }
