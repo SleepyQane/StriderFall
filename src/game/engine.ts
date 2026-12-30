@@ -766,12 +766,18 @@ export class StriderfallEngine {
 
   private handleBlur = () => {
     this.keys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
     if (this.phase === 'playing') {
       this.pauseGame();
     }
   };
 
   private handleVisibility = () => {
+    if (document.hidden) {
+      this.touchMoveX = 0;
+      this.touchMoveZ = 0;
+    }
     if (document.hidden && this.phase === 'playing') {
       this.pauseGame();
     }
@@ -834,8 +840,13 @@ export class StriderfallEngine {
   }
 
   public setTouchMove(dx: number, dz: number): void {
-    this.touchMoveX = dx;
-    this.touchMoveZ = dz;
+    if (this.phase !== 'playing') {
+      this.touchMoveX = 0;
+      this.touchMoveZ = 0;
+      return;
+    }
+    this.touchMoveX = THREE.MathUtils.clamp(Number.isFinite(dx) ? dx : 0, -1, 1);
+    this.touchMoveZ = THREE.MathUtils.clamp(Number.isFinite(dz) ? dz : 0, -1, 1);
   }
 
   public setPreviewMode(mode: boolean | 'none' | 'hero' | 'biome'): void {
@@ -927,6 +938,9 @@ export class StriderfallEngine {
 
   public pauseGame(): void {
     if (this.phase !== 'playing') return;
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
+    this.keys.clear();
     this.phase = 'paused';
     sound.pause();
     cgGameplayStop();
@@ -943,6 +957,9 @@ export class StriderfallEngine {
   }
 
   public returnToMenu(): void {
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
+    this.keys.clear();
     this.clearEntities();
     this.phase = 'menu';
     this.camera.fov = 48;
