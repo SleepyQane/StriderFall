@@ -156,7 +156,7 @@ export function RunSetupScreen({
                           ? `inset 0 0 0 2px ${ch.color}, 0 0 0 2px #120a0c`
                           : 'inset 0 2px 0 rgba(255,255,255,0.1)',
                       }}
-                      className={`relative flex flex-col items-center justify-between border-[3px] p-1.5 text-center transition ${
+                      className={`mobile-hero-card relative flex flex-col items-center justify-between border-[3px] p-1.5 text-center transition ${
                         selected
                           ? 'bg-[#3a1f24]'
                           : unlocked
@@ -237,7 +237,7 @@ export function RunSetupScreen({
                         boxShadow: active ? `inset 3px 0 0 ${m.accent}` : undefined,
                         opacity: !unlocked && !canAfford ? 0.58 : 1,
                       }}
-                      className={`flex items-center justify-between border-[3px] px-2.5 py-2 text-left transition ${
+                      className={`mobile-biome-card flex items-center justify-between border-[3px] px-2.5 py-2 text-left transition ${
                         active ? 'bg-[#3a1f24]' : 'bg-[#1b1114] hover:bg-[#2a181c]'
                       }`}
                     >
