@@ -1078,46 +1078,79 @@ export function PauseModal({
   onRestart,
   onMenu,
   onSettings,
+  onEndRun,
 }: {
   onResume: () => void;
   onRestart: () => void;
   onMenu: () => void;
   onSettings: () => void;
+  onEndRun: () => void;
 }) {
+  const [confirmEndRun, setConfirmEndRun] = useState(false);
+
   return (
     <div className="mobile-modal-root fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
       <div className="px-panel flex w-full max-w-sm flex-col gap-3 p-6 text-center">
         <h2 className="font-display px-title-stroke text-3xl font-bold uppercase tracking-wide text-white">
-          Paused
+          {confirmEndRun ? 'End this run?' : 'Paused'}
         </h2>
-        <p className="mb-1 text-xs font-bold text-white/70">Take a breath. The horde is waiting.</p>
-        <button
-          onClick={onResume}
-          className="px-btn-blue flex h-12 items-center justify-center gap-2 font-display text-sm font-bold uppercase text-white"
-        >
-          <Play className="h-4 w-4 fill-current" />
-          <span className="px-text-stroke-sm">Resume</span>
-        </button>
-        <button
-          onClick={onSettings}
-          className="px-btn flex h-11 items-center justify-center gap-2 font-display text-xs font-bold uppercase"
-        >
-          <SettingsIcon className="h-4 w-4" />
-          <span>Settings</span>
-        </button>
-        <button
-          onClick={onRestart}
-          className="px-btn flex h-11 items-center justify-center gap-2 font-display text-xs font-bold uppercase"
-        >
-          <RotateCcw className="h-4 w-4" />
-          <span>Restart Run</span>
-        </button>
-        <button
-          onClick={onMenu}
-          className="px-btn flex h-10 items-center justify-center font-display text-xs font-bold uppercase text-white/80"
-        >
-          Main Menu
-        </button>
+        <p className="mb-1 text-xs font-bold text-white/70">
+          {confirmEndRun
+            ? 'Your run will end and your earned rewards will be saved.'
+            : 'Take a breath. The horde is waiting.'}
+        </p>
+        {!confirmEndRun ? (
+          <>
+            <button
+              onClick={onResume}
+              className="px-btn-blue flex h-12 items-center justify-center gap-2 font-display text-sm font-bold uppercase text-white"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span className="px-text-stroke-sm">Resume</span>
+            </button>
+            <button
+              onClick={onSettings}
+              className="px-btn flex h-11 items-center justify-center gap-2 font-display text-xs font-bold uppercase"
+            >
+              <SettingsIcon className="h-4 w-4" />
+              <span>Settings</span>
+            </button>
+            <button
+              onClick={onRestart}
+              className="px-btn flex h-11 items-center justify-center gap-2 font-display text-xs font-bold uppercase"
+            >
+              <RotateCcw className="h-4 w-4" />
+              <span>Restart Run</span>
+            </button>
+            <button
+              onClick={() => setConfirmEndRun(true)}
+              className="flex h-10 items-center justify-center gap-2 border border-red-400/40 bg-red-950/60 font-display text-xs font-bold uppercase text-red-200 transition hover:bg-red-900/70"
+            >
+              End Run
+            </button>
+            <button
+              onClick={onMenu}
+              className="px-btn flex h-10 items-center justify-center font-display text-xs font-bold uppercase text-white/80"
+            >
+              Main Menu
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              onClick={onEndRun}
+              className="flex h-11 items-center justify-center gap-2 border border-red-300/60 bg-red-700 font-display text-sm font-bold uppercase text-white transition hover:bg-red-600"
+            >
+              Confirm End Run
+            </button>
+            <button
+              onClick={() => setConfirmEndRun(false)}
+              className="px-btn flex h-11 items-center justify-center font-display text-xs font-bold uppercase text-white/85"
+            >
+              Keep Playing
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
