@@ -463,3 +463,10 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
   .mobile-choice-overlay .mobile-choice-grid > div > button,
   .mobile-choice-overlay .mobile-choice-grid > button { padding: 8px; }
 }
+
+@media (orientation: portrait) and (max-width: 700px) {
+  .mobile-hud-center {
+    top: max(126px, calc(env(safe-area-inset-top) + 116px));
+    width: min(56vw, 260px);
+  }
+}
