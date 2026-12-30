@@ -244,7 +244,7 @@ export default function App() {
 
       {/* Main Menu Overlay (open bright retro 3D world visible behind!) */}
       {hud?.phase === 'menu' && !menuPanel && !showSetup && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-7">
+        <div className="mobile-main-menu pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-7">
           {/* Top Bar: Subtle Run Info Left, Mute + Coins Right */}
           <div className="flex items-start justify-between gap-4">
             <div className="px-text-stroke-sm hidden text-[11px] font-bold tracking-wide text-[#f4f2ec]/90 sm:block">
@@ -281,7 +281,7 @@ export default function App() {
           </div>
 
           {/* Centered Title & Corner-Bracketed PLAY Button over open 3D scene */}
-          <div className="pointer-events-none flex flex-1 flex-col items-center justify-center gap-6 px-4">
+          <div className="mobile-menu-center pointer-events-none flex flex-1 flex-col items-center justify-center gap-6 px-4">
             <div className="text-center">
               <h1 className="font-display px-title-stroke text-4xl font-bold uppercase tracking-[0.06em] text-white sm:text-7xl">
                 Striderfall
@@ -383,7 +383,7 @@ export default function App() {
 
           {/* Bottom Row: Mobile Navigation + Right Next Unlock / Controls */}
           <div className="pointer-events-auto flex flex-col gap-2 md:flex-row md:items-end md:justify-end">
-            <div className="flex flex-wrap justify-center gap-1.5 md:hidden">
+            <div className="mobile-menu-nav flex flex-wrap justify-center gap-1.5 md:hidden">
               {[
                 { id: 'upgrades' as const, label: 'Upgrades', icon: ShoppingBag, highlight: canAffordUpgrade },
                 { id: 'achievements' as const, label: 'Awards', icon: Award, highlight: false },
