@@ -39,18 +39,26 @@ import {
 import { StriderfallEngine } from './game/engine';
 import { loadSave, persistSave, resetSave } from './game/save';
 import { GameModeId, HudSnapshot, SaveData } from './game/types';
+import { getCrazyGamesDeviceType } from './game/crazygames';
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<StriderfallEngine | null>(null);
 
   const [save, setSave] = useState<SaveData>(() => loadSave());
+  const [sdkDeviceType, setSdkDeviceType] = useState(getCrazyGamesDeviceType());
+
+  useEffect(() => {
+    const updateDeviceType = () => setSdkDeviceType(getCrazyGamesDeviceType());
+    window.addEventListener('crazygames-sdk-ready', updateDeviceType);
+    return () => window.removeEventListener('crazygames-sdk-ready', updateDeviceType);
+  }, []);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [menuPanel, setMenuPanel] = useState<MenuPanel>(null);
   const [showSetup, setShowSetup] = useState(false);
   const [pauseSettingsOpen, setPauseSettingsOpen] = useState(false);
 
-  const isTouchDevice = isTouch();
+  const isTouchDevice = sdkDeviceType ? sdkDeviceType !== 'desktop' : isTouch();
 
   const showMobileControls =
     hud?.phase === 'playing' &&
