@@ -194,6 +194,7 @@ function MinimapCanvas({ data }: { data: MinimapData }) {
 
 export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutorial }: GameHUDProps) {
   const [showMinimap, setShowMinimap] = useState(true);
+  const [showMobileMap, setShowMobileMap] = useState(false);
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
   const shieldPct =
     hud.maxShield > 0 ? Math.max(0, Math.min(100, (hud.shield / hud.maxShield) * 100)) : 0;
@@ -212,7 +213,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
               <strong>LV {hud.level}</strong>
             </div>
             <div className="mobile-hud-actions">
-              <button onClick={() => setShowMinimap((v) => !v)} aria-label={showMinimap ? 'Hide map' : 'Show map'} className="mobile-icon-button"><MapIcon /></button>
+              <button onClick={() => setShowMobileMap((v) => !v)} aria-label={showMobileMap ? 'Hide map' : 'Show map'} className="mobile-icon-button"><MapIcon /></button>
               <button onClick={onToggleMute} aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'} className="mobile-icon-button">{hud.muted ? <VolumeX /> : <Volume2 />}</button>
               <button onClick={onPause} aria-label="Pause game" className="mobile-icon-button mobile-pause-button"><Pause /></button>
             </div>
@@ -266,7 +267,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
         </div>
         {showMinimap && hud.minimap && (
           <div className="mobile-map-popover pointer-events-auto">
-            <div className="mobile-map-heading"><span>ARENA MAP</span><button onClick={() => setShowMinimap(false)} aria-label="Close map">×</button></div>
+            <div className="mobile-map-heading"><span>ARENA MAP</span><button onClick={() => setShowMobileMap(false)} aria-label="Close map">×</button></div>
             <MinimapCanvas data={hud.minimap} />
             <div className="mobile-map-legend"><span>● {hud.enemyCount} enemies</span><span>■ {hud.minimap.chests.length} chests</span></div>
           </div>
