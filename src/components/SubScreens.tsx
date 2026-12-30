@@ -32,7 +32,6 @@ import {
   WEAPON_LIST,
   WEAPONS,
 } from '../game/data';
-import { isCrazyGamesAvailable } from '../game/crazygames';
 import { renderBossPortrait, renderEnemyPortrait } from '../game/enemyArtRenderer';
 import {
   ENEMY_ROLE_COLORS,
@@ -1127,14 +1126,11 @@ export function RunSummaryModal({
   summary,
   onPlayAgain,
   onMenu,
-  onRewardedDouble,
 }: {
   summary: RunSummary;
   onPlayAgain: () => void;
   onMenu: () => void;
-  onRewardedDouble: () => void;
 }) {
-  const showRewardAd = isCrazyGamesAvailable() && summary.rewardedDoubleAvailable;
   return (
     <div className="mobile-modal-root fixed inset-0 z-40 flex items-center justify-center bg-black/78 p-4">
       <div className="panel-scroll px-panel flex max-h-[90vh] w-full max-w-lg flex-col gap-5 overflow-y-auto p-6">
@@ -1196,15 +1192,6 @@ export function RunSummaryModal({
               {summary.newAchievements.join(' · ')}
             </div>
           </div>
-        )}
-
-        {showRewardAd && (
-          <button
-            onClick={onRewardedDouble}
-            className="px-btn-gold flex h-11 w-full items-center justify-center gap-2 font-display text-xs font-bold uppercase"
-          >
-            Watch Ad to Double Soul Shards
-          </button>
         )}
 
         <div className="grid grid-cols-2 gap-3">
