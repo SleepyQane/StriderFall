@@ -1,3 +1,5 @@
+export type CrazyGamesDeviceType = 'desktop' | 'tablet' | 'mobile';
+
 interface CrazyGamesGameApi {
   loadingStart?: () => void;
   loadingStop?: () => void;
@@ -21,6 +23,13 @@ interface CrazyGamesSdkGlobal {
   init?: () => Promise<void>;
   game?: CrazyGamesGameApi;
   ad?: CrazyGamesAdApi;
+  user?: {
+    systemInfo?: {
+      device?: {
+        type?: CrazyGamesDeviceType;
+      };
+    };
+  };
 }
 
 declare global {
@@ -34,6 +43,11 @@ declare global {
 let sdkReady = false;
 let initialized = false;
 let gameplayActive = false;
+let deviceType: CrazyGamesDeviceType | null = null;
+
+export function getCrazyGamesDeviceType(): CrazyGamesDeviceType | null {
+  return deviceType;
+}
 
 function callGameplayStart(): void {
   try {
@@ -54,6 +68,11 @@ export async function initCrazyGames(): Promise<boolean> {
   try {
     await sdk.init();
     sdkReady = true;
+    const reportedDevice = sdk.user?.systemInfo?.device?.type;
+    if (reportedDevice === 'desktop' || reportedDevice === 'tablet' || reportedDevice === 'mobile') {
+      deviceType = reportedDevice;
+    }
+    window.dispatchEvent(new Event('crazygames-sdk-ready'));
     // Preserve the first playable event if a player starts before SDK init resolves.
     if (gameplayActive) callGameplayStart();
     return true;
