@@ -1,9 +1,15 @@
 import React, { useEffect, useState } from 'react';
+import { getCrazyGamesDeviceType } from '../game/crazygames';
 
 // Phones show the real PC interface: laid out on a virtual desktop screen, then scaled to fit.
 const BASE_W = 1280;
 const BASE_H = 700;
-export const isTouch = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+export const isTouch = () => {
+  if (typeof window === 'undefined') return false;
+  const deviceType = getCrazyGamesDeviceType();
+  if (deviceType) return deviceType !== 'desktop';
+  return window.matchMedia('(pointer: coarse)').matches;
+};
 
 export function useViewport() {
   const read = () => ({ w: window.innerWidth, h: window.innerHeight });
