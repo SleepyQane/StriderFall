@@ -26,7 +26,6 @@ import { MobileControls } from './components/MobileControls';
 import { RunSetupScreen, SetupStep } from './components/RunSetupScreen';
 import { Coins } from './components/GameIcons';
 import { sound } from './game/audio';
-import { cgLoadingStart, cgLoadingStop, cgRequestRewardedAd, initCrazyGames } from './game/crazygames';
 import {
   CHARACTER_LIST,
   CHARACTERS,
@@ -40,21 +39,27 @@ import {
 import { StriderfallEngine } from './game/engine';
 import { loadSave, persistSave, resetSave } from './game/save';
 import { GameModeId, HudSnapshot, SaveData } from './game/types';
+import { getCrazyGamesDeviceType } from './game/crazygames';
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<StriderfallEngine | null>(null);
 
   const [save, setSave] = useState<SaveData>(() => loadSave());
+  const [sdkDeviceType, setSdkDeviceType] = useState(getCrazyGamesDeviceType());
+
+  useEffect(() => {
+    const updateDeviceType = () => setSdkDeviceType(getCrazyGamesDeviceType());
+    window.addEventListener('crazygames-sdk-ready', updateDeviceType);
+    updateDeviceType();
+    return () => window.removeEventListener('crazygames-sdk-ready', updateDeviceType);
+  }, []);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [menuPanel, setMenuPanel] = useState<MenuPanel>(null);
   const [showSetup, setShowSetup] = useState(false);
   const [pauseSettingsOpen, setPauseSettingsOpen] = useState(false);
 
-  const isTouchDevice = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-  }, []);
+  const isTouchDevice = sdkDeviceType ? sdkDeviceType !== 'desktop' : isTouch();
 
   const showMobileControls =
     hud?.phase === 'playing' &&
@@ -68,11 +73,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    cgLoadingStart();
-    void initCrazyGames().then(() => {
-      cgLoadingStop();
-    });
-
     const container = mountRef.current;
     if (!container) return;
 
@@ -89,7 +89,6 @@ export default function App() {
       }
     );
     engineRef.current = engine;
-    cgLoadingStop();
 
     // Unlock Web Audio music & SFX reliably on user gestures, and give every UI button musical feedback
     const unlockAudio = () => {
@@ -153,35 +152,6 @@ export default function App() {
     setPauseSettingsOpen(false);
     engineRef.current?.setPreviewMode('none');
     engineRef.current?.startRun();
-  };
-
-  const handleFullscreen = () => {
-    try {
-      if (!document.fullscreenElement) {
-        void document.documentElement.requestFullscreen?.();
-      } else {
-        void document.exitFullscreen?.();
-      }
-    } catch {
-      // ignore fullscreen restrictions inside sandboxed iframes
-    }
-  };
-
-  const handleRewardedDouble = async () => {
-    let mutedByAd = false;
-    const wasMuted = hud?.muted ?? false;
-    const ok = await cgRequestRewardedAd(() => {
-      if (!wasMuted) {
-        mutedByAd = true;
-        engineRef.current?.toggleMute();
-      }
-    });
-    if (mutedByAd) {
-      engineRef.current?.toggleMute();
-    }
-    if (ok) {
-      engineRef.current?.claimRewardedDoubleCoins();
-    }
   };
 
   const selectedChar = CHARACTERS[save.selectedCharacter];
@@ -504,7 +474,6 @@ export default function App() {
           hud={hud}
           onPause={() => engineRef.current?.pauseGame()}
           onToggleMute={() => engineRef.current?.toggleMute()}
-          onFullscreen={handleFullscreen}
           onSkipTutorial={() => engineRef.current?.skipTutorial()}
         />
       )}
@@ -568,7 +537,6 @@ export default function App() {
           summary={hud.runSummary}
           onPlayAgain={handlePlay}
           onMenu={() => engineRef.current?.returnToMenu()}
-          onRewardedDouble={() => void handleRewardedDouble()}
         />
       )}
       </Stage>

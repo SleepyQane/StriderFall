@@ -1,5 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&display=swap');
 @import "tailwindcss";
+
+/* Prevent accidental text selection and long-press selection overlays in embedded mobile play. */
+html, body, #root { -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
+
 /* drop the built-in breakpoints so the definitions below replace them */
 @theme { --breakpoint-sm: initial; --breakpoint-md: initial; --breakpoint-lg: initial; --breakpoint-xl: initial; }
 @custom-variant sm {
@@ -369,7 +372,7 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
 
 /* Mobile-first play layout: respect notches, browser bars and thumb reach. */
 .mobile-controls {
-  padding: 0 max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  padding: 0 max(18px, var(--safe-area-inset-right, env(safe-area-inset-right, 0px))) max(18px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) max(18px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -388,7 +391,7 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
   :where(.ui-stage) > * { pointer-events: auto; }
 }
 .ui-stage [class*="vh]"] { max-height: calc(var(--stage-h) * 0.88) !important; }
-.mobile-controls { padding: 0 max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); user-select: none; -webkit-user-select: none; }
+.mobile-controls { padding: 0 max(18px, var(--safe-area-inset-right, env(safe-area-inset-right, 0px))) max(12px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) max(18px, var(--safe-area-inset-left, env(safe-area-inset-left, 0px))); user-select: none; -webkit-user-select: none; }
 .mobile-joystick, .mobile-jump { touch-action: none; -webkit-tap-highlight-color: transparent; opacity: 0.8; }
 @media (max-height: 500px) {
   .mobile-joystick { width: 112px; height: 112px; }
@@ -396,3 +399,153 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
   .mobile-control-label { display: none; }
 }
 @media (pointer: coarse) { .key-hints { display: none !important; } }
+
+
+/* CrazyGames compact landscape layouts: the smallest supported 800x450 iframe
+   now renders at native scale instead of shrinking a 1280px desktop canvas. */
+@media (max-width: 900px) and (orientation: landscape) {
+  .mobile-main-menu {
+    padding: 12px !important;
+  }
+  .mobile-menu-center {
+    gap: 12px !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+  .mobile-menu-center h1 {
+    font-size: clamp(36px, 7vw, 56px) !important;
+    line-height: 1 !important;
+  }
+  .mobile-menu-center > div:first-child > p {
+    font-size: 11px !important;
+  }
+  .mobile-menu-nav {
+    gap: 6px !important;
+  }
+  .mobile-menu-nav button {
+    min-height: 34px;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+    font-size: 11px !important;
+  }
+
+  /* Setup remains a three-column game-preparation screen, but scrolls within
+     the available height instead of being squeezed into half the viewport. */
+  .mobile-setup-layout {
+    gap: 8px !important;
+    padding: 8px !important;
+  }
+  .mobile-setup-card {
+    max-height: calc(100dvh - 76px) !important;
+    width: min(340px, 44vw) !important;
+  }
+  .mobile-setup-layout > .px-panel:last-child {
+    width: min(300px, 38vw) !important;
+    max-height: calc(100dvh - 76px) !important;
+  }
+  .mobile-hero-card {
+    min-height: 68px;
+  }
+  .mobile-hero-card span,
+  .mobile-setup-card .text-\[9px\],
+  .mobile-setup-card .text-\[10px\] {
+    font-size: 11px !important;
+    line-height: 1.15 !important;
+  }
+  .mobile-setup-card .text-xs {
+    font-size: 12px !important;
+  }
+  .mobile-setup-footer {
+    padding: 8px !important;
+  }
+
+  /* Three upgrade choices stay side-by-side, with compact artwork and
+     readable copy. The overlay itself can scroll on short landscape screens. */
+  .mobile-choice-overlay {
+    align-items: flex-start !important;
+    overflow-y: auto !important;
+    padding: 10px !important;
+  }
+  .mobile-choice-overlay > div {
+    gap: 10px !important;
+    margin: auto 0;
+  }
+  .mobile-choice-grid {
+    gap: 10px !important;
+  }
+  .mobile-upgrade-card {
+    padding: 10px !important;
+  }
+  .mobile-upgrade-content {
+    gap: 8px !important;
+  }
+  .mobile-upgrade-art {
+    height: 72px !important;
+  }
+  .mobile-upgrade-description {
+    font-size: 12px !important;
+    line-height: 1.25 !important;
+  }
+  .mobile-upgrade-rarity,
+  .mobile-upgrade-summary {
+    font-size: 11px !important;
+  }
+  .mobile-choice-overlay .text-\[9px\],
+  .mobile-choice-overlay .text-\[10px\],
+  .mobile-choice-overlay .text-\[11px\] {
+    font-size: 11px !important;
+    line-height: 1.2 !important;
+  }
+
+  /* Shrine options get the same readable three-column treatment. */
+  .mobile-choice-overlay .group {
+    gap: 10px !important;
+    padding: 12px !important;
+  }
+  .mobile-choice-overlay .shrine-choice-icon {
+    width: 48px !important;
+    height: 48px !important;
+  }
+
+  /* Keep the in-run HUD clear of the touch controls and one another. */
+  .mobile-hud-left {
+    top: 10px !important;
+    left: 10px !important;
+    max-height: calc(100dvh - 170px);
+    max-width: 250px !important;
+  }
+  .mobile-hud-center {
+    top: 10px !important;
+  }
+  .mobile-hud-right {
+    top: 10px !important;
+    right: 10px !important;
+  }
+  .mobile-minimap > div {
+    width: 100px !important;
+    height: 100px !important;
+  }
+  .mobile-hud-center > div:has(.font-display.px-text-stroke.text-base) {
+    width: min(300px, 38vw) !important;
+  }
+  .mobile-objective {
+    font-size: 11px !important;
+  }
+}
+
+/* Readable controls and labels at CrazyGames' 800x450 baseline. */
+@media (min-width: 800px) and (max-width: 900px) and (orientation: landscape) {
+  .mobile-control-label { font-size: 11px !important; }
+  .mobile-joystick { width: 124px !important; height: 124px !important; }
+  .mobile-jump { width: 84px !important; height: 84px !important; }
+}
+
+@media (max-width: 900px) and (orientation: landscape) {
+  /* Keep every intentionally tiny HUD/menu caption at or above the 11px
+     CrazyGames legibility floor when the interface is rendered at 800x450. */
+  .ui-stage .text-\\[9px\\],
+  .ui-stage .text-\\[10px\\] {
+    font-size: 11px !important;
+    line-height: 1.15 !important;
+  }
+}

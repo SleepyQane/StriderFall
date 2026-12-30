@@ -1,3 +1,5 @@
+export type CrazyGamesDeviceType = 'desktop' | 'tablet' | 'mobile';
+
 interface CrazyGamesGameApi {
   loadingStart?: () => void;
   loadingStop?: () => void;
@@ -17,10 +19,25 @@ interface CrazyGamesAdApi {
   ) => void;
 }
 
+export interface CrazyGamesDataApi {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem: (key: string) => void;
+  clear: () => void;
+}
+
 interface CrazyGamesSdkGlobal {
   init?: () => Promise<void>;
   game?: CrazyGamesGameApi;
   ad?: CrazyGamesAdApi;
+  data?: CrazyGamesDataApi;
+  user?: {
+    systemInfo?: {
+      device?: {
+        type?: CrazyGamesDeviceType;
+      };
+    };
+  };
 }
 
 declare global {
@@ -33,6 +50,35 @@ declare global {
 
 let sdkReady = false;
 let initialized = false;
+let gameplayActive = false;
+let deviceType: CrazyGamesDeviceType | null = null;
+
+export function getCrazyGamesDeviceType(): CrazyGamesDeviceType | null {
+  return deviceType;
+}
+
+export function getCrazyGamesDataStore(): CrazyGamesDataApi | null {
+  if (!sdkReady) return null;
+  const data = window.CrazyGames?.SDK?.data;
+  if (
+    !data ||
+    typeof data.getItem !== 'function' ||
+    typeof data.setItem !== 'function' ||
+    typeof data.removeItem !== 'function' ||
+    typeof data.clear !== 'function'
+  ) {
+    return null;
+  }
+  return data;
+}
+
+function callGameplayStart(): void {
+  try {
+    window.CrazyGames?.SDK?.game?.gameplayStart?.();
+  } catch {
+    // SDK calls must never interrupt gameplay.
+  }
+}
 
 export async function initCrazyGames(): Promise<boolean> {
   if (initialized) return sdkReady;
@@ -45,6 +91,13 @@ export async function initCrazyGames(): Promise<boolean> {
   try {
     await sdk.init();
     sdkReady = true;
+    const reportedDevice = sdk.user?.systemInfo?.device?.type;
+    if (reportedDevice === 'desktop' || reportedDevice === 'tablet' || reportedDevice === 'mobile') {
+      deviceType = reportedDevice;
+    }
+    window.dispatchEvent(new Event('crazygames-sdk-ready'));
+    // Preserve the first playable event if a player starts before SDK init resolves.
+    if (gameplayActive) callGameplayStart();
     return true;
   } catch {
     sdkReady = false;
@@ -73,16 +126,14 @@ export function cgLoadingStop(): void {
 }
 
 export function cgGameplayStart(): void {
-  try {
-    window.CrazyGames?.SDK?.game?.gameplayStart?.();
-  } catch {
-    // noop
-  }
+  gameplayActive = true;
+  if (sdkReady) callGameplayStart();
 }
 
 export function cgGameplayStop(): void {
+  gameplayActive = false;
   try {
-    window.CrazyGames?.SDK?.game?.gameplayStop?.();
+    if (sdkReady) window.CrazyGames?.SDK?.game?.gameplayStop?.();
   } catch {
     // noop
   }

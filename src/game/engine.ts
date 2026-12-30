@@ -13,7 +13,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { sound } from './audio';
-import { cgGameplayStart, cgGameplayStop, cgHappyTime } from './crazygames';
+import { cgGameplayStart, cgGameplayStop, cgHappyTime, getCrazyGamesDeviceType } from './crazygames';
 import {
   ACHIEVEMENTS,
   ARTIFACTS,
@@ -303,6 +303,14 @@ export class StriderfallEngine {
 
   private isSoftwareGl: boolean;
   private isMobileDevice: boolean;
+  private handleCrazyGamesSdkReady = (): void => {
+    const deviceType = getCrazyGamesDeviceType();
+    if (!deviceType) return;
+    const isMobile = deviceType !== 'desktop';
+    if (isMobile === this.isMobileDevice) return;
+    this.isMobileDevice = isMobile;
+    this.applyQualitySettings();
+  };
   private resizeObserver: ResizeObserver | null = null;
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
@@ -518,7 +526,8 @@ export class StriderfallEngine {
     this.currentCharId = initialSave.selectedCharacter;
     this.currentMode = initialSave.selectedMode;
 
-    this.isMobileDevice = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
+    const reportedDevice = getCrazyGamesDeviceType();
+    this.isMobileDevice = reportedDevice ? reportedDevice !== 'desktop' : typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
     this.isSoftwareGl = detectSoftwareWebGL();
     this.renderer = new THREE.WebGLRenderer({
       antialias: false,
@@ -635,7 +644,7 @@ export class StriderfallEngine {
     this.projGeoDagger.rotateX(Math.PI * 0.5);
     this.projGeoBoomerang.rotateX(Math.PI * 0.5);
 
-    preloadHeroModels();
+    preloadHeroModels(this.currentCharId);
     this.buildWorld(this.currentMapId);
     this.rebuildPlayer(this.currentCharId);
     this.resetStatsForRun();
@@ -651,6 +660,8 @@ export class StriderfallEngine {
     }
 
     this.bindEvents();
+    window.addEventListener('crazygames-sdk-ready', this.handleCrazyGamesSdkReady);
+    this.handleCrazyGamesSdkReady();
     this.lastTimestamp = performance.now();
     this.emitHud();
     this.loop(this.lastTimestamp);
@@ -6202,6 +6213,7 @@ export class StriderfallEngine {
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
     window.clearTimeout(this.frameId);
+    window.removeEventListener('crazygames-sdk-ready', this.handleCrazyGamesSdkReady);
     window.removeEventListener('resize', this.handleResize);
     window.visualViewport?.removeEventListener('resize', this.handleResize);
     this.resizeObserver?.disconnect();

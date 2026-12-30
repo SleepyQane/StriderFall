@@ -1,10 +1,48 @@
 import { CHARACTERS, getModeUnlockStatus, MAPS } from './data';
 import { CharacterId, GameModeId, MapId, SaveData } from './types';
+import { getCrazyGamesDataStore } from './crazygames';
 
 const ALL_MODES: GameModeId[] = ['classic', 'endless', 'boss_rush', 'challenge', 'daily'];
 
 const SAVE_KEY = 'striderfall_save_v1';
 const SAVE_VERSION = 1;
+
+/**
+ * Prefer CrazyGames cloud/guest storage when its Data Module is initialized.
+ * Existing browser saves are migrated once when the Data Module has no save yet.
+ */
+function readStoredSave(): string | null {
+  const dataStore = getCrazyGamesDataStore();
+  if (!dataStore) return window.localStorage.getItem(SAVE_KEY);
+
+  try {
+    const saved = dataStore.getItem(SAVE_KEY);
+    if (saved !== null) return saved;
+
+    const legacySave = window.localStorage.getItem(SAVE_KEY);
+    if (legacySave !== null) {
+      dataStore.setItem(SAVE_KEY, legacySave);
+      return legacySave;
+    }
+    return null;
+  } catch {
+    // Keep the game playable if the SDK Data Module is disabled or unavailable.
+    return window.localStorage.getItem(SAVE_KEY);
+  }
+}
+
+function writeStoredSave(value: string): void {
+  const dataStore = getCrazyGamesDataStore();
+  if (dataStore) {
+    try {
+      dataStore.setItem(SAVE_KEY, value);
+      return;
+    } catch {
+      // Fall back for local development or a portal preview with Data Module disabled.
+    }
+  }
+  window.localStorage.setItem(SAVE_KEY, value);
+}
 
 export function createDefaultSave(): SaveData {
   return {
@@ -60,7 +98,7 @@ export function createDefaultSave(): SaveData {
 
 export function loadSave(): SaveData {
   try {
-    const raw = window.localStorage.getItem(SAVE_KEY);
+    const raw = readStoredSave();
     if (!raw) return createDefaultSave();
     const parsed = JSON.parse(raw) as Partial<SaveData>;
     if (!parsed || typeof parsed !== 'object') return createDefaultSave();
@@ -144,7 +182,7 @@ export function loadSave(): SaveData {
 
 export function persistSave(data: SaveData): void {
   try {
-    window.localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    writeStoredSave(JSON.stringify(data));
   } catch {
     // Storage quota or private browsing mode: fail silently without crashing gameplay.
   }
