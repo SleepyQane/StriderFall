@@ -470,3 +470,170 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
     width: min(56vw, 260px);
   }
 }
+
+
+/* ===== StriderFall mobile experience v2 ===== */
+.mobile-game-hud { display: none; }
+@media (max-width: 760px), (max-height: 560px) and (pointer: coarse) {
+  .desktop-game-hud { display: none !important; }
+  .mobile-game-hud {
+    display: block; position: fixed; inset: 0; pointer-events: none; color: #fff;
+  }
+  .mobile-hud-panel {
+    position: absolute;
+    top: max(0px, env(safe-area-inset-top));
+    left: max(0px, env(safe-area-inset-left));
+    right: max(0px, env(safe-area-inset-right));
+    padding: 8px 10px 7px;
+    background: linear-gradient(180deg, rgba(15,8,10,.96), rgba(24,12,14,.86));
+    border-bottom: 1px solid rgba(168,132,74,.72);
+    box-shadow: 0 5px 18px rgba(0,0,0,.35);
+  }
+  .mobile-hud-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .mobile-hud-readouts { display:flex; align-items:center; gap:clamp(6px,1.8vw,13px); min-width:0; font:700 clamp(9px,2.2vw,13px)/1.2 'JetBrains Mono',monospace; white-space:nowrap; color:#eee5d8; }
+  .mobile-hud-readouts strong { color:#f7cf6c; font:800 clamp(11px,2.5vw,15px)/1 Cinzel,Georgia,serif; }
+  .mobile-hud-timer { color:#fff; font-size:clamp(12px,2.9vw,17px); }
+  .mobile-hud-gold { color:#f7cf6c; }
+  .mobile-hud-actions { display:flex; flex:0 0 auto; align-items:center; gap:5px; }
+  .mobile-icon-button {
+    display:flex; align-items:center; justify-content:center;
+    width:42px; height:42px; min-width:42px;
+    border:1px solid #9e7944; border-radius:10px;
+    color:#f7ead4; background:linear-gradient(160deg,#382126,#171013);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 3px 8px rgba(0,0,0,.35);
+    touch-action:manipulation;
+  }
+  .mobile-icon-button svg { width:18px; height:18px; }
+  .mobile-pause-button { background:linear-gradient(160deg,#7b2631,#38151d); }
+  .mobile-vitals { display:flex; flex-direction:column; gap:4px; margin-top:7px; }
+  .mobile-hp-track,.mobile-shield-track,.mobile-boss-track,.mobile-cooldown-track,.mobile-tutorial-track {
+    position:relative; overflow:hidden; border:1px solid rgba(0,0,0,.9); background:rgba(0,0,0,.65);
+  }
+  .mobile-hp-track { height:15px; }
+  .mobile-hp-fill { height:100%; background:linear-gradient(90deg,#a71928,#e94d4f); box-shadow:inset 0 1px 0 rgba(255,255,255,.28); }
+  .mobile-hp-track span,.mobile-shield-track span {
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font:800 9px 'JetBrains Mono',monospace; text-shadow:0 1px 3px #000;
+  }
+  .mobile-shield-track { height:10px; }
+  .mobile-shield-track > div { height:100%; background:#2696c6; }
+  .mobile-shield-track span { font-size:7px; }
+  .mobile-cooldowns { display:flex; align-items:center; gap:5px; font:700 8px 'JetBrains Mono',monospace; color:#d5c7b7; }
+  .mobile-cooldown-track { height:5px; flex:1; }
+  .mobile-cooldown-track > div { height:100%; width:0; background:#9a9fa9; }
+  .mobile-cooldown-track > div.ready { background:#f7cf6c; }
+  .mobile-cooldown-track > div.surge { background:#d79a32; }
+  .mobile-boss-health { margin-top:6px; }
+  .mobile-boss-name { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:3px; text-transform:uppercase; font:700 9px Cinzel,Georgia,serif; }
+  .mobile-boss-name span:last-child { color:#f4aaaa; font:700 8px 'JetBrains Mono',monospace; }
+  .mobile-boss-track { height:8px; }
+  .mobile-boss-track > div { height:100%; background:linear-gradient(90deg,#a31726,#f04450); }
+  .mobile-weapon-strip { display:flex; align-items:center; gap:6px; overflow-x:auto; padding:5px 0 1px; scrollbar-width:none; }
+  .mobile-weapon-strip::-webkit-scrollbar { display:none; }
+  .mobile-weapon-slot { flex:0 0 auto; width:31px; display:flex; flex-direction:column; align-items:center; gap:1px; font:700 8px 'JetBrains Mono',monospace; color:#f8e8c8; }
+  .mobile-weapon-icon { position:relative; width:29px; height:29px; overflow:hidden; border:1px solid; border-radius:5px; background:#191115; }
+  .mobile-weapon-icon > div { position:absolute; left:0; right:0; bottom:0; background:rgba(0,0,0,.55); }
+  .mobile-buff-strip { display:flex; gap:5px; overflow:hidden; padding-top:3px; font:700 8px 'JetBrains Mono',monospace; color:#f7cf6c; }
+  .mobile-buff-strip span { white-space:nowrap; }
+  .mobile-map-popover {
+    position:absolute; top:max(126px,calc(env(safe-area-inset-top) + 120px));
+    right:max(10px,env(safe-area-inset-right)); width:146px;
+    padding:7px; border:1px solid #a8844a; border-radius:10px;
+    background:rgba(18,10,12,.96); box-shadow:0 8px 28px rgba(0,0,0,.55);
+  }
+  .mobile-map-heading { display:flex; justify-content:space-between; align-items:center; color:#f7cf6c; font:700 9px Cinzel,Georgia,serif; }
+  .mobile-map-heading button { width:32px;height:32px;color:#fff;font-size:20px; }
+  .mobile-map-popover > div:nth-child(2) { width:120px;height:120px;margin:5px auto; }
+  .mobile-map-popover canvas { width:120px;height:120px; }
+  .mobile-map-legend { display:flex;justify-content:space-between;font:700 8px 'JetBrains Mono',monospace;color:#d6c6b2; }
+  .mobile-event-banner {
+    position:absolute; top:38%; left:50%; transform:translate(-50%,-50%);
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    width:min(78vw,360px); padding:9px 12px; text-align:center;
+    border:1px solid #a8844a; border-radius:8px;
+    background:rgba(20,9,12,.94); box-shadow:0 8px 25px rgba(0,0,0,.5);
+  }
+  .mobile-event-banner strong { font:800 16px Cinzel,Georgia,serif; text-transform:uppercase; }
+  .mobile-event-banner span { font:600 10px 'Pixelify Sans',sans-serif; color:#eee; }
+  .mobile-tutorial-card {
+    position:absolute; top:calc(max(0px,env(safe-area-inset-top)) + 132px); left:50%; transform:translateX(-50%);
+    width:min(78vw,330px); padding:9px 11px; border:1px solid #a8844a;
+    border-radius:8px; background:rgba(18,10,12,.94); box-shadow:0 7px 20px rgba(0,0,0,.4);
+  }
+  .mobile-tutorial-card > div:first-child { display:flex; justify-content:space-between; font:700 11px Cinzel,Georgia,serif; }
+  .mobile-tutorial-card button { min-width:40px;min-height:32px;padding:4px 9px;color:#f7cf6c;font:700 10px 'JetBrains Mono',monospace; }
+  .mobile-tutorial-card p { margin:5px 0; font-size:10px; line-height:1.3; color:#e9e2d9; }
+  .mobile-tutorial-track { height:4px; }
+  .mobile-tutorial-track > div { height:100%; background:#d4625a; }
+
+  .mobile-controls {
+    padding:0 max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));
+  }
+  .mobile-joystick { width:144px;height:144px; }
+  .mobile-jump { width:96px;height:96px; }
+  .mobile-control-label { font-size:9px; }
+
+  .mobile-main-menu { padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom)); }
+  .mobile-menu-center { gap:clamp(16px,4vh,28px); }
+  .mobile-menu-center h1 { font-size:clamp(36px,10vw,54px); }
+  .mobile-menu-center > div:last-child { width:100%; }
+  .mobile-menu-center .px-btn-blue { min-width:min(70vw,280px);height:58px;font-size:21px; }
+  .mobile-menu-nav { display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; max-width:500px; gap:6px; }
+  .mobile-menu-nav button { min-width:0; height:40px; justify-content:center; padding:4px 5px; font-size:9px; }
+  .mobile-menu-nav button svg { width:13px;height:13px; }
+
+  .mobile-setup-root { overflow:hidden; }
+  .mobile-setup-layout { display:block; overflow-y:auto; overscroll-behavior:contain; padding:8px 9px max(10px,env(safe-area-inset-bottom)); touch-action:pan-y; }
+  .mobile-setup-card { width:100%; max-height:none !important; min-height:0; }
+  .mobile-setup-card > .panel-scroll { max-height:none; overflow:visible; padding:11px; }
+  .mobile-setup-card .grid-cols-4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .mobile-setup-card button { min-height:42px; }
+  .mobile-setup-footer { position:sticky; bottom:0; padding:9px; }
+  .mobile-setup-footer button { min-height:50px; }
+
+  .mobile-modal-root { align-items:flex-start; overflow-y:auto; overscroll-behavior:contain; padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom)); touch-action:pan-y; }
+  .mobile-modal-card { width:100%; max-height:calc(100dvh - 20px) !important; }
+  .mobile-modal-card > div:first-child { padding:10px 12px; }
+  .mobile-modal-body { padding:12px; touch-action:pan-y; }
+  .mobile-modal-root > .px-panel { width:100%; max-height:calc(100dvh - 20px); padding:16px; }
+  .mobile-choice-overlay { align-items:flex-start; overflow-y:auto; padding:max(10px,env(safe-area-inset-top)) 9px max(10px,env(safe-area-inset-bottom)); }
+  .mobile-choice-overlay > div { gap:10px; }
+  .mobile-choice-overlay h2 { font-size:clamp(20px,6vw,28px); }
+  .mobile-choice-grid { grid-template-columns:1fr !important; gap:8px !important; }
+  .mobile-choice-overlay .mobile-choice-grid > div > button,
+  .mobile-choice-overlay .mobile-choice-grid > button { min-height:0; padding:10px; gap:8px; }
+  .mobile-choice-overlay .mobile-choice-grid .h-16.w-16 { width:38px;height:38px; }
+  .mobile-choice-overlay .mobile-choice-grid .h-8.w-8 { width:20px;height:20px; }
+  .mobile-choice-overlay .mobile-choice-grid .text-base { font-size:13px; }
+  .mobile-choice-overlay .mobile-choice-grid .text-sm,
+  .mobile-choice-overlay .mobile-choice-grid .text-xs { font-size:10px; line-height:1.3; }
+}
+@media (orientation:landscape) and (max-height:560px) and (pointer:coarse) {
+  .mobile-hud-panel { padding:5px 9px 4px; }
+  .mobile-vitals { display:grid; grid-template-columns:minmax(120px,1fr) minmax(110px,.8fr); align-items:center; column-gap:9px; margin-top:3px; }
+  .mobile-hp-track { height:12px; }
+  .mobile-shield-track { height:8px; }
+  .mobile-cooldowns { grid-column:1 / -1; }
+  .mobile-weapon-strip { position:absolute; left:10px; top:100%; max-width:42vw; padding:4px; background:rgba(18,10,12,.75); border-radius:0 0 8px 8px; }
+  .mobile-weapon-icon { width:24px;height:24px; }
+  .mobile-weapon-slot { width:26px; }
+  .mobile-controls { padding-bottom:max(8px,env(safe-area-inset-bottom)); }
+  .mobile-joystick { width:112px;height:112px; }
+  .mobile-jump { width:78px;height:78px; }
+  .mobile-control-label { display:none; }
+  .mobile-map-popover { top:112px; }
+  .mobile-event-banner { top:45%; }
+  .mobile-tutorial-card { top:112px; }
+  .mobile-setup-layout { display:flex; flex-direction:row; align-items:stretch; gap:9px; }
+  .mobile-setup-card { width:min(64vw,520px); max-height:calc(100dvh - 76px) !important; }
+  .mobile-setup-card > .panel-scroll { overflow-y:auto; }
+}
+@media (max-width:390px) {
+  .mobile-hud-readouts { gap:5px; font-size:8px; }
+  .mobile-hud-actions { gap:3px; }
+  .mobile-icon-button { width:35px;height:35px;min-width:35px; }
+  .mobile-icon-button svg { width:15px;height:15px; }
+  .mobile-joystick { width:126px;height:126px; }
+  .mobile-jump { width:84px;height:84px; }
+  .mobile-menu-nav button { font-size:8px; }
+}
