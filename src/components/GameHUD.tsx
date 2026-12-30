@@ -214,7 +214,6 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
             <div className="mobile-hud-actions">
               <button onClick={() => setShowMinimap((v) => !v)} aria-label={showMinimap ? 'Hide map' : 'Show map'} className="mobile-icon-button"><MapIcon /></button>
               <button onClick={onToggleMute} aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'} className="mobile-icon-button">{hud.muted ? <VolumeX /> : <Volume2 />}</button>
-              <button onClick={onFullscreen} aria-label="Toggle fullscreen" className="mobile-icon-button"><Maximize2 /></button>
               <button onClick={onPause} aria-label="Pause game" className="mobile-icon-button mobile-pause-button"><Pause /></button>
             </div>
           </div>
