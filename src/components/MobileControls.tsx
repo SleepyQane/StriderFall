@@ -11,7 +11,7 @@ export function MobileControls({ onMove, onDash, dashReadyRatio }: MobileControl
   const baseRef = useRef<HTMLDivElement>(null);
   const pointerIdRef = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
-  const maxR = 48;
+  const maxR = 54;
 
   const releaseStick = () => {
     pointerIdRef.current = null;
@@ -58,7 +58,7 @@ export function MobileControls({ onMove, onDash, dashReadyRatio }: MobileControl
           onPointerCancel={releaseStick}
           onLostPointerCapture={releaseStick}
           aria-label="Movement joystick"
-          className="mobile-joystick pointer-events-auto relative flex h-[124px] w-[124px] touch-none items-center justify-center rounded-full border-[3px] border-[#120a0c] bg-[#241619]/85 shadow-[0_0_0_2px_#a8844a,0_8px_24px_rgba(0,0,0,.45)]"
+          className="mobile-joystick pointer-events-auto relative flex h-[144px] w-[144px] touch-none items-center justify-center rounded-full border-[3px] border-[#120a0c] bg-[#241619]/90 shadow-[0_0_0_2px_#a8844a,0_8px_24px_rgba(0,0,0,.55)]"
         >
           <div className="pointer-events-none absolute inset-3 rounded-full border border-white/15" />
           <div
@@ -66,7 +66,7 @@ export function MobileControls({ onMove, onDash, dashReadyRatio }: MobileControl
             className="pointer-events-none h-[54px] w-[54px] rounded-full border-[3px] border-[#120a0c] bg-gradient-to-b from-[#b9c1ca] to-[#59636e] shadow-[0_3px_8px_rgba(0,0,0,.55)]"
           />
         </div>
-        <span className="mobile-control-label font-display text-[10px] font-bold uppercase tracking-wider text-white">Move · Turn</span>
+        <span className="mobile-control-label font-display text-[10px] font-bold uppercase tracking-wider text-white">360° MOVE</span>
       </div>
 
       <div className="mobile-control-group flex flex-col items-center gap-1">
@@ -77,7 +77,7 @@ export function MobileControls({ onMove, onDash, dashReadyRatio }: MobileControl
             onDash();
           }}
           aria-label="Jump and dash"
-          className={`mobile-jump pointer-events-auto flex h-[86px] w-[86px] touch-none flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-[#120a0c] font-display text-xs font-bold uppercase shadow-[0_0_0_2px_#a8844a,0_8px_24px_rgba(0,0,0,.45)] active:scale-95 ${
+          className={`mobile-jump pointer-events-auto flex h-[96px] w-[96px] touch-none flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-[#120a0c] font-display text-xs font-bold uppercase shadow-[0_0_0_2px_#a8844a,0_8px_24px_rgba(0,0,0,.45)] active:scale-95 ${
             dashReadyRatio >= 0.99
               ? 'bg-gradient-to-b from-[#f5ce72] to-[#a66b19] text-[#1b1114]'
               : 'bg-gradient-to-b from-[#65717d] to-[#303944] text-white'

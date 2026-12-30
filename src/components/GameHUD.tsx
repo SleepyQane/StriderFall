@@ -194,6 +194,7 @@ function MinimapCanvas({ data }: { data: MinimapData }) {
 
 export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutorial }: GameHUDProps) {
   const [showMinimap, setShowMinimap] = useState(true);
+  const [showMobileMap, setShowMobileMap] = useState(false);
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
   const shieldPct =
     hud.maxShield > 0 ? Math.max(0, Math.min(100, (hud.shield / hud.maxShield) * 100)) : 0;
@@ -202,6 +203,90 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden">
+      <div className="mobile-game-hud">
+        <div className="mobile-hud-panel pointer-events-auto">
+          <div className="mobile-hud-row">
+            <div className="mobile-hud-readouts">
+              <span className="mobile-hud-timer">{formatTime(hud.timer)}</span>
+              <span className="mobile-hud-gold">{hud.coinsEarned} G</span>
+              <span>{hud.kills} KOs</span>
+              <strong>LV {hud.level}</strong>
+            </div>
+            <div className="mobile-hud-actions">
+              <button onClick={() => setShowMobileMap((v) => !v)} aria-label={showMobileMap ? 'Hide map' : 'Show map'} className="mobile-icon-button"><MapIcon /></button>
+              <button onClick={onToggleMute} aria-label={hud.muted ? 'Unmute audio' : 'Mute audio'} className="mobile-icon-button">{hud.muted ? <VolumeX /> : <Volume2 />}</button>
+              <button onClick={onPause} aria-label="Pause game" className="mobile-icon-button mobile-pause-button"><Pause /></button>
+            </div>
+          </div>
+          <div className="mobile-vitals">
+            <div className="mobile-hp-track" aria-label={`Health ${hud.hp} of ${hud.maxHp}`}>
+              <div className="mobile-hp-fill" style={{ width: `${hpPct}%` }} />
+              <span>{hud.hp} / {hud.maxHp} HP</span>
+            </div>
+            {hud.shield > 0 && (
+              <div className="mobile-shield-track">
+                <div style={{ width: `${shieldPct}%` }} />
+                <span>{hud.shield} SHIELD</span>
+              </div>
+            )}
+            <div className="mobile-cooldowns">
+              <span>JUMP</span>
+              <div className="mobile-cooldown-track"><div className={dashReady ? 'ready' : ''} style={{ width: `${hud.dashReadyRatio * 100}%` }} /></div>
+              <span>{hud.overdriveActive > 0 ? 'SURGE' : 'DRV'}</span>
+              <div className="mobile-cooldown-track"><div className="surge" style={{ width: `${hud.overdriveActive > 0 ? 100 : hud.overdriveCharge * 100}%` }} /></div>
+            </div>
+          </div>
+          {hud.boss && (
+            <div className="mobile-boss-health">
+              <div className="mobile-boss-name">
+                <span>{hud.boss.name}</span>
+                <span>{hud.boss.phase >= 3 ? 'FINAL FORM' : hud.boss.phase === 2 ? 'ENRAGED' : hud.boss.title}</span>
+              </div>
+              <div className="mobile-boss-track"><div style={{ width: `${Math.max(0, Math.min(100, (hud.boss.hp / hud.boss.maxHp) * 100))}%` }} /></div>
+            </div>
+          )}
+          {hud.weapons.length > 0 && (
+            <div className="mobile-weapon-strip">
+              {hud.weapons.map((w) => (
+                <div key={w.id} className="mobile-weapon-slot" title={w.name}>
+                  <div className="mobile-weapon-icon" style={{ borderColor: w.evolved ? '#d9a441' : 'rgba(255,255,255,.2)', color: w.color }}>
+                    <WeaponArtwork id={w.evolved || w.id} className="h-full w-full object-cover" />
+                    <div style={{ height: `${w.cooldownRatio * 100}%` }} />
+                  </div>
+                  <span>{w.evolved ? 'MAX' : w.level}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {(hud.activeBuff || hud.activeArtifacts.length > 0) && (
+            <div className="mobile-buff-strip">
+              {hud.activeBuff && <span>{hud.activeBuff.label} · {hud.activeBuff.remaining}s</span>}
+              {hud.activeArtifacts.slice(0, 2).map((a) => <span key={a.id} style={{ color: a.color }}>{a.label} · {a.remaining}s</span>)}
+            </div>
+          )}
+        </div>
+        {showMinimap && hud.minimap && (
+          <div className="mobile-map-popover pointer-events-auto">
+            <div className="mobile-map-heading"><span>ARENA MAP</span><button onClick={() => setShowMobileMap(false)} aria-label="Close map">×</button></div>
+            <MinimapCanvas data={hud.minimap} />
+            <div className="mobile-map-legend"><span>● {hud.enemyCount} enemies</span><span>■ {hud.minimap.chests.length} chests</span></div>
+          </div>
+        )}
+        {hud.banner && (
+          <div className="mobile-event-banner pointer-events-none">
+            <strong style={{ color: hud.banner.accent }}>{hud.banner.title}</strong>
+            <span>{hud.banner.subtitle}</span>
+          </div>
+        )}
+        {hud.tutorial && hud.phase === 'playing' && (
+          <div className="mobile-tutorial-card pointer-events-auto">
+            <div><strong>{hud.tutorial.title}</strong><button onClick={onSkipTutorial}>Skip</button></div>
+            <p>{hud.tutorial.description}</p>
+            <div className="mobile-tutorial-track"><div style={{ width: `${Math.min(100, hud.tutorial.progress / Math.max(1, hud.tutorial.target) * 100)}%` }} /></div>
+          </div>
+        )}
+      </div>
+      <div className="desktop-game-hud">
       {/* Subtle screen flash overlay for level-ups, evolutions, bosses, heavy hits */}
       {hud.flash && (
         <div
@@ -636,6 +721,7 @@ export function GameHUD({ hud, onPause, onToggleMute, onFullscreen, onSkipTutori
         <span>Space Jump</span>
         <span>·</span>
         <span>Esc Pause</span>
+      </div>
       </div>
     </div>
   );

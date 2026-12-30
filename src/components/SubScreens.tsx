@@ -77,8 +77,8 @@ export function PanelShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
-      <div className="px-panel flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden">
+    <div className="mobile-modal-root fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
+      <div className="mobile-modal-card px-panel flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden">
         <div className="flex items-center justify-between border-b-[3px] border-[#120a0c] bg-[#1b1114] px-5 py-3.5">
           <h2 className="font-display px-text-stroke-sm text-lg font-bold uppercase tracking-wide text-white sm:text-xl">
             {title}
@@ -99,7 +99,7 @@ export function PanelShell({
             </button>
           </div>
         </div>
-        <div className="panel-scroll overflow-y-auto p-5">{children}</div>
+        <div className="mobile-modal-body panel-scroll overflow-y-auto p-5">{children}</div>
       </div>
     </div>
   );
@@ -1085,7 +1085,7 @@ export function PauseModal({
   onSettings: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
+    <div className="mobile-modal-root fixed inset-0 z-40 flex items-center justify-center bg-black/72 p-4">
       <div className="px-panel flex w-full max-w-sm flex-col gap-3 p-6 text-center">
         <h2 className="font-display px-title-stroke text-3xl font-bold uppercase tracking-wide text-white">
           Paused
@@ -1136,7 +1136,7 @@ export function RunSummaryModal({
 }) {
   const showRewardAd = isCrazyGamesAvailable() && summary.rewardedDoubleAvailable;
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/78 p-4">
+    <div className="mobile-modal-root fixed inset-0 z-40 flex items-center justify-center bg-black/78 p-4">
       <div className="panel-scroll px-panel flex max-h-[90vh] w-full max-w-lg flex-col gap-5 overflow-y-auto p-6">
         <div className="text-center">
           <div

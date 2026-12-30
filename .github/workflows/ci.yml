@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "prepublish-final-overhaul", "terrain-maps-combat-final", "mobile-optimization"]
+    branches: ["main", "prepublish-final-overhaul", "terrain-maps-combat-final", "mobile-experience-v2", "mobile-optimization"]
   pull_request:
     branches: ["main"]
 

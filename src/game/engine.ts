@@ -766,12 +766,18 @@ export class StriderfallEngine {
 
   private handleBlur = () => {
     this.keys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
     if (this.phase === 'playing') {
       this.pauseGame();
     }
   };
 
   private handleVisibility = () => {
+    if (document.hidden) {
+      this.touchMoveX = 0;
+      this.touchMoveZ = 0;
+    }
     if (document.hidden && this.phase === 'playing') {
       this.pauseGame();
     }
@@ -834,8 +840,13 @@ export class StriderfallEngine {
   }
 
   public setTouchMove(dx: number, dz: number): void {
-    this.touchMoveX = dx;
-    this.touchMoveZ = dz;
+    if (this.phase !== 'playing') {
+      this.touchMoveX = 0;
+      this.touchMoveZ = 0;
+      return;
+    }
+    this.touchMoveX = THREE.MathUtils.clamp(Number.isFinite(dx) ? dx : 0, -1, 1);
+    this.touchMoveZ = THREE.MathUtils.clamp(Number.isFinite(dz) ? dz : 0, -1, 1);
   }
 
   public setPreviewMode(mode: boolean | 'none' | 'hero' | 'biome'): void {
@@ -927,6 +938,9 @@ export class StriderfallEngine {
 
   public pauseGame(): void {
     if (this.phase !== 'playing') return;
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
+    this.keys.clear();
     this.phase = 'paused';
     sound.pause();
     cgGameplayStop();
@@ -943,6 +957,9 @@ export class StriderfallEngine {
   }
 
   public returnToMenu(): void {
+    this.touchMoveX = 0;
+    this.touchMoveZ = 0;
+    this.keys.clear();
     this.clearEntities();
     this.phase = 'menu';
     this.camera.fov = 48;
@@ -4076,30 +4093,45 @@ export class StriderfallEngine {
       }
     }
 
-    // Tank-style movement: W/S (or Up/Down) moves along hero facing; A/D (or Left/Right) turns hero & camera
-    let turnInput = this.touchMoveX;
-    let moveInput = -this.touchMoveZ;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveInput += 1;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveInput -= 1;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) turnInput -= 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) turnInput += 1;
-
-    turnInput = THREE.MathUtils.clamp(turnInput, -1, 1);
-    moveInput = THREE.MathUtils.clamp(moveInput, -1, 1);
-
-    // Three.js +Z forward with +Y up: positive rotation.y turns left (+X), negative turns right (-X)
+    // Mobile uses a direct 360-degree virtual stick. Keyboard keeps the original
+    // tank-style W/S movement and A/D turning for desktop.
+    let turnInput = 0;
+    let moveInput = 0;
+    let worldDirX = 0;
+    let worldDirZ = 0;
+    const touchMagnitude = Math.hypot(this.touchMoveX, this.touchMoveZ);
     const turnSpeed = 2.8;
-    if (Math.abs(turnInput) > 0.01) {
-      this.playerRotY -= turnInput * turnSpeed * dt;
+    if (touchMagnitude > 0.045) {
+      moveInput = Math.min(1, touchMagnitude);
+      const desiredX = this.touchMoveX / touchMagnitude;
+      const desiredZ = -this.touchMoveZ / touchMagnitude;
+      const desiredYaw = Math.atan2(desiredX, desiredZ);
+      const yawDelta = Math.atan2(
+        Math.sin(desiredYaw - this.playerRotY),
+        Math.cos(desiredYaw - this.playerRotY)
+      );
+      this.playerRotY += THREE.MathUtils.clamp(yawDelta, -turnSpeed * dt, turnSpeed * dt);
+      const fwdX = Math.sin(this.playerRotY);
+      const fwdZ = Math.cos(this.playerRotY);
+      this.playerFacingX = fwdX;
+      this.playerFacingZ = fwdZ;
+      worldDirX = fwdX * moveInput;
+      worldDirZ = fwdZ * moveInput;
+    } else {
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveInput += 1;
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveInput -= 1;
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) turnInput -= 1;
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) turnInput += 1;
+      turnInput = THREE.MathUtils.clamp(turnInput, -1, 1);
+      moveInput = THREE.MathUtils.clamp(moveInput, -1, 1);
+      if (Math.abs(turnInput) > 0.01) this.playerRotY -= turnInput * turnSpeed * dt;
+      const fwdX = Math.sin(this.playerRotY);
+      const fwdZ = Math.cos(this.playerRotY);
+      this.playerFacingX = fwdX;
+      this.playerFacingZ = fwdZ;
+      worldDirX = fwdX * moveInput;
+      worldDirZ = fwdZ * moveInput;
     }
-
-    const fwdX = Math.sin(this.playerRotY);
-    const fwdZ = Math.cos(this.playerRotY);
-    this.playerFacingX = fwdX;
-    this.playerFacingZ = fwdZ;
-
-    const worldDirX = fwdX * moveInput;
-    const worldDirZ = fwdZ * moveInput;
     const hasMove = Math.abs(moveInput) > 0.05;
 
     const mapSlow = MAPS[this.currentMapId].slowFactor ?? 1;
