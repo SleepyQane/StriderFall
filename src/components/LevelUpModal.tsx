@@ -108,7 +108,7 @@ export function LevelUpModal({
             const canBanish = !isEvo && banishesLeft > 0 && pickedId === null;
 
             return (
-              <div key={c.id} className="relative flex flex-col">
+              <div key={c.id} className="mobile-upgrade-option relative flex flex-col">
                 <button
                   data-sfx="none"
                   onClick={() => handlePick(c.id)}
@@ -121,7 +121,7 @@ export function LevelUpModal({
                       : `inset 0 2px 0 rgba(255,255,255,0.16), 0 5px 0 #120a0c, 0 0 ${isLegendary ? 28 : c.rarity === 'epic' ? 18 : c.rarity === 'rare' ? 12 : 5}px ${rarity.color}${isLegendary ? '55' : '28'}`,
                     animationDelay: isPicked ? '0ms' : `${idx * 45}ms`,
                   }}
-                  className={`group relative flex h-full flex-col justify-between overflow-hidden border-[3px] p-4 text-left transition-all duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a441] ${
+                  className={`mobile-upgrade-card group relative flex h-full flex-col justify-between overflow-hidden border-[3px] p-4 text-left transition-all duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d9a441] ${
                     isPicked
                       ? 'animate-card-select z-10'
                       : isDimmed
@@ -135,8 +135,8 @@ export function LevelUpModal({
                     </div>
                   )}
 
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between text-xs">
+                  <div className="mobile-upgrade-content flex flex-col gap-3">
+                    <div className="mobile-upgrade-rarity flex items-center justify-between text-xs">
                       <span
                         className="font-display px-text-stroke-sm font-bold uppercase tracking-wide"
                         style={{ color: isEvo ? '#d9a441' : rarity.color }}
@@ -149,7 +149,7 @@ export function LevelUpModal({
                     </div>
 
                     <div
-                      className="relative h-32 w-full overflow-hidden border-[3px] bg-black/50"
+                      className="mobile-upgrade-art relative h-32 w-full overflow-hidden border-[3px] bg-black/50"
                       style={{ borderColor: `${borderColor}` }}
                     >
                       <UpgradeArtwork
@@ -189,9 +189,9 @@ export function LevelUpModal({
                       </div>
                     </div>
 
-                    <p className="text-sm leading-snug text-white/85">{c.description}</p>
+                    <p className="mobile-upgrade-description text-sm leading-snug text-white/85">{c.description}</p>
                     {(c.synergyHint || c.evolutionHint) && (
-                      <div className="flex flex-col gap-1 pt-0.5">
+                      <div className="mobile-upgrade-hints flex flex-col gap-1 pt-0.5">
                         {c.synergyHint && (
                           <div
                             className={`w-fit border px-2 py-0.5 text-[10px] font-bold ${
@@ -212,7 +212,7 @@ export function LevelUpModal({
                     )}
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between gap-2 border-t-2 border-[#120a0c] pt-2.5">
+                  <div className="mobile-upgrade-summary mt-4 flex items-center justify-between gap-2 border-t-2 border-[#120a0c] pt-2.5">
                     <div className="font-display text-xs font-bold leading-snug" style={{ color: c.accentColor }}>
                       {c.statSummary}
                     </div>
