@@ -3,7 +3,10 @@ import App from './App.tsx';
 import './index.css';
 import { initCrazyGames } from './game/crazygames';
 
-// Start SDK initialization before the player reaches the first playable run.
-void initCrazyGames();
+// Wait for SDK initialization so the Data Module is ready before loading player progress.
+async function startApp(): Promise<void> {
+  await initCrazyGames();
+  createRoot(document.getElementById('root')!).render(<App />);
+}
 
-createRoot(document.getElementById('root')!).render(<App />);
+void startApp();
