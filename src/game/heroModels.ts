@@ -131,7 +131,6 @@ const load = (file: string) => {
   return p;
 };
 
-const HERO_FILES = Array.from(new Set(Object.values(HEROES).map((h) => h.file)));
 let heroReqCounter = 1;
 
 function markSharedTextures(mat: THREE.MeshStandardMaterial): void {
@@ -150,13 +149,13 @@ function markSharedTextures(mat: THREE.MeshStandardMaterial): void {
   }
 }
 
-/** Preloads all hero GLB models so character selection never flashes a fallback. */
-export function preloadHeroModels(): void {
-  for (const file of HERO_FILES) {
-    load(file).catch(() => {
-      // Retry lazily if a model fails to preload
-    });
-  }
+/** Preloads only the currently selected hero; other heroes load when previewed. */
+export function preloadHeroModels(heroId: string): void {
+  const file = HEROES[heroId]?.file;
+  if (!file) return;
+  load(file).catch(() => {
+    // Retry lazily if the selected hero model fails to preload
+  });
 }
 
 /**
