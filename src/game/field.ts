@@ -197,6 +197,7 @@ function buildKeeper(): THREE.Group {
   return k;
 }
 
+const priceOf = (g: any, base: number) => Math.round(base * (1 + 0.6 * (Math.max(1, g.stage) - 1)));
 const OFFERS = [
   { name: 'Blood Tonic', text: 'Restore all health', price: 80, buy: (g: any) => { g.stats.hp = g.stats.maxHp; } },
   { name: 'Whetstone', text: '+12% damage', price: 150, buy: (g: any) => { g.stats.damageMult *= 1.12; } },
@@ -220,8 +221,8 @@ function showShop(g: any): void {
   root.style.cssText = 'position:fixed;left:50%;bottom:56px;transform:translateX(-50%);z-index:50;display:flex;gap:8px;padding:10px;background:#1b1114;border:2px solid #a8844a;color:#f4ead8;font:13px Georgia,serif;max-width:96vw';
   const buy = (i: number) => {
     const o = OFFERS[i];
-    if (sold.has(i) || g.phase !== 'playing' || g.coinsEarned < o.price) return;
-    g.coinsEarned -= o.price;
+    if (sold.has(i) || g.phase !== 'playing' || g.coinsEarned < priceOf(g, o.price)) return;
+    g.coinsEarned -= priceOf(g, o.price);
     o.buy(g);
     sold.add(i);
     g.showBanner(o.name, o.text, '#fbbf24');
@@ -232,7 +233,7 @@ function showShop(g: any): void {
     OFFERS.forEach((o, i) => {
       const b = document.createElement('button');
       b.style.cssText = 'padding:8px 12px;min-width:112px;background:#3a1f24;border:1px solid #a8844a;color:inherit;cursor:pointer';
-      b.textContent = sold.has(i) ? `${o.name}: sold` : `[${i + 1}] ${o.name} · ${o.text} · ${o.price}g`;
+      b.textContent = sold.has(i) ? `${o.name}: sold` : `[${i + 1}] ${o.name} · ${o.text} · ${priceOf(g, o.price)}g`;
       b.onpointerdown = () => buy(i);
       root.appendChild(b);
     });
@@ -303,6 +304,7 @@ const MAX = 240;
 let shards: THREE.InstancedMesh | null = null;
 const bits = Array.from({ length: MAX }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0 }));
 let next = 0;
+let shardsDirty = true;
 const dummy = new THREE.Object3D();
 
 export function shatter(g: any, dead: any): void {
@@ -324,6 +326,9 @@ export function updateShards(g: any, dt: number): void {
     shards.frustumCulled = false;
     g.scene.add(shards);
   }
+  const busy = bits.some((b) => b.life > 0);
+  if (!busy && !shardsDirty) return;
+  shardsDirty = busy;
   for (let i = 0; i < MAX; i++) {
     const b = bits[i];
     b.life = Math.max(0, b.life - dt);

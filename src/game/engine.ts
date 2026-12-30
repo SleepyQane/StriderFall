@@ -1,3 +1,4 @@
+import { Wallet } from './economy';
 import { updateAI } from './ai';
 import { passiveKill, updatePassive } from './passives';
 import { platformAt, platforms } from './types';
@@ -424,7 +425,13 @@ export class StriderfallEngine {
   private tutorialUpgraded = false;
   private tutorialObjDone = false;
   private kills = 0;
-  private coinsEarned = 0;
+  private wallet = new Wallet();
+  private get coinsEarned(): number {
+    return this.wallet.value;
+  }
+  private set coinsEarned(next: number) {
+    this.wallet.set(next, this.stage);
+  }
   private coinsSpent = 0;
   private shardsEarned = 0;
   private chestsOpened = 0;
@@ -1892,7 +1899,8 @@ export class StriderfallEngine {
   }
 
   public getNextChestCost(): number {
-    return Math.round(25 + this.chestsOpened * 22 + Math.pow(this.chestsOpened, 1.55) * 9);
+    // Compounding price: late chests stay a real decision
+    return Math.round(30 * Math.pow(1.2, this.chestsOpened) + this.chestsOpened * 18);
   }
 
   private getNextMapDef(): (typeof MAP_LIST)[number] {
