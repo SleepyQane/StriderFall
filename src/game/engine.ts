@@ -301,6 +301,8 @@ export class StriderfallEngine {
   private save: SaveData;
 
   private isSoftwareGl: boolean;
+  private isMobileDevice: boolean;
+  private resizeObserver: ResizeObserver | null = null;
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
   private composerRT: THREE.WebGLRenderTarget | null = null;
@@ -509,6 +511,7 @@ export class StriderfallEngine {
     this.currentCharId = initialSave.selectedCharacter;
     this.currentMode = initialSave.selectedMode;
 
+    this.isMobileDevice = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
     this.isSoftwareGl = detectSoftwareWebGL();
     this.renderer = new THREE.WebGLRenderer({
       antialias: false,
@@ -520,7 +523,7 @@ export class StriderfallEngine {
 
     const width = Math.max(1, container.clientWidth);
     const height = Math.max(1, container.clientHeight);
-    const pxScale = this.isSoftwareGl ? 0.5 : 0.55;
+    const pxScale = this.getPixelScale();
     this.renderer.setSize(Math.max(320, Math.floor(width * pxScale)), Math.max(180, Math.floor(height * pxScale)), false);
     this.renderer.domElement.className = 'pixelated';
     this.renderer.domElement.style.display = 'block';
@@ -647,7 +650,8 @@ export class StriderfallEngine {
   }
 
   private getPixelScale(): number {
-    if (this.isSoftwareGl) return 0.45;
+    if (this.isSoftwareGl) return 0.4;
+    if (this.isMobileDevice) return 0.42;
     const q = this.save.settings.graphicsQuality;
     return q === 'high' ? 0.62 : q === 'medium' ? 0.52 : 0.42;
   }
@@ -659,12 +663,12 @@ export class StriderfallEngine {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     const pxScale = this.getPixelScale();
-    const rw = Math.max(320, Math.floor(w * pxScale));
-    const rh = Math.max(180, Math.floor(h * pxScale));
+    const rw = Math.max(1, Math.floor(w * pxScale));
+    const rh = Math.max(1, Math.floor(h * pxScale));
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(rw, rh, false);
 
-    const shadowsOn = !this.isSoftwareGl && !isLow;
+    const shadowsOn = !this.isSoftwareGl && !this.isMobileDevice && !isLow;
     this.renderer.shadowMap.enabled = shadowsOn;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     if (this.sunLight) {
@@ -693,7 +697,7 @@ export class StriderfallEngine {
       }
     }
 
-    this.useBloom = !this.isSoftwareGl && !isLow && this.composer !== null;
+    this.useBloom = !this.isSoftwareGl && !this.isMobileDevice && !isLow && this.composer !== null;
     if (this.bloomPass) {
       this.bloomPass.enabled = this.useBloom;
       this.bloomPass.strength = isHigh ? 0.16 : 0.11;
@@ -708,6 +712,11 @@ export class StriderfallEngine {
 
   private bindEvents(): void {
     window.addEventListener('resize', this.handleResize);
+    window.visualViewport?.addEventListener('resize', this.handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(this.handleResize);
+      this.resizeObserver.observe(this.container);
+    }
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
@@ -742,8 +751,8 @@ export class StriderfallEngine {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     const pxScale = this.getPixelScale();
-    const rw = Math.max(320, Math.floor(w * pxScale));
-    const rh = Math.max(180, Math.floor(h * pxScale));
+    const rw = Math.max(1, Math.floor(w * pxScale));
+    const rh = Math.max(1, Math.floor(h * pxScale));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(rw, rh, false);
@@ -6146,6 +6155,9 @@ export class StriderfallEngine {
     cancelAnimationFrame(this.frameId);
     window.clearTimeout(this.frameId);
     window.removeEventListener('resize', this.handleResize);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
