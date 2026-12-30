@@ -539,3 +539,13 @@ button:hover:not(:disabled) { filter: brightness(1.25); }
   .mobile-joystick { width: 124px !important; height: 124px !important; }
   .mobile-jump { width: 84px !important; height: 84px !important; }
 }
+
+@media (max-width: 900px) and (orientation: landscape) {
+  /* Keep every intentionally tiny HUD/menu caption at or above the 11px
+     CrazyGames legibility floor when the interface is rendered at 800x450. */
+  .ui-stage .text-\\[9px\\],
+  .ui-stage .text-\\[10px\\] {
+    font-size: 11px !important;
+    line-height: 1.15 !important;
+  }
+}
