@@ -661,6 +661,7 @@ export class StriderfallEngine {
 
     this.bindEvents();
     window.addEventListener('crazygames-sdk-ready', this.handleCrazyGamesSdkReady);
+    this.handleCrazyGamesSdkReady();
     this.lastTimestamp = performance.now();
     this.emitHud();
     this.loop(this.lastTimestamp);
